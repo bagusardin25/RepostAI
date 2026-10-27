@@ -1,3 +1,4 @@
+import { OPERATOR_ONLY, isOperator } from "../lib/access.js";
 import { json } from "../lib/http.js";
 import {
   conversationAlias,
@@ -8,6 +9,18 @@ import {
   seedMindTenets,
   sendMindMessage,
 } from "../pipeline/minds.js";
+
+/** The Mind desk without its email, wallet, Telegram bot, or the people in its circle. */
+export function publicMindDesk(desk) {
+  return {
+    ...desk,
+    mind: desk.mind
+      ? { ...desk.mind, email: null, walletAddress: null, telegramBotId: null }
+      : desk.mind,
+    circle: [],
+    circleCount: Array.isArray(desk.circle) ? desk.circle.length : 0,
+  };
+}
 
 export async function GET(request) {
   const url = new URL(request.url);
@@ -20,12 +33,16 @@ export async function GET(request) {
     return json({ alias: conversationAlias(), messages });
   }
 
-  return json(await getMindDesk());
+  const desk = await getMindDesk();
+  return json(isOperator(request) ? desk : publicMindDesk(desk));
 }
 
+// Every POST here changes the one Mind all visitors share: its conversation, skills, or rules.
 export async function POST(request) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/$/, "") || "/";
+
+  if (!isOperator(request)) return json({ error: OPERATOR_ONLY }, 403);
 
   if (path.endsWith("/tenets")) {
     try {

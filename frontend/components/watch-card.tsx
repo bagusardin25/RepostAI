@@ -5,9 +5,12 @@ import { getWatch, pollWatch, saveWatch, type WatchState } from "@frontend/lib/a
 import { formatRelative } from "@frontend/lib/format";
 import { useToast } from "@frontend/components/toast";
 import { IconChevronDown } from "@frontend/components/icons";
+import { useAccess } from "@frontend/lib/use-access";
 
 export function WatchCard() {
   const toast = useToast();
+  // One channel watch serves everyone on the desk, so only the operator changes it.
+  const { operator, checked } = useAccess();
   const [watch, setWatch] = useState<WatchState | null>(null);
   const [channelUrl, setChannelUrl] = useState("");
   const [busy, setBusy] = useState<"save" | "poll" | null>(null);
@@ -94,6 +97,11 @@ export function WatchCard() {
           <p className="max-w-xl text-[0.8125rem] leading-relaxed text-[var(--fg-muted)]">
             Paste a public channel. When it posts a new video, a pack starts here for you to review.
           </p>
+          {checked && !operator && (
+            <p className="max-w-xl text-[0.8125rem] leading-relaxed text-[var(--fg-muted)]">
+              Until RepostAI has sign-in, one channel watch serves the whole desk, so only the operator can change it.
+            </p>
+          )}
 
           <div className="flex flex-col sm:flex-row gap-2.5">
             <input
@@ -102,12 +110,12 @@ export function WatchCard() {
               placeholder="Channel URL or @handle"
               aria-label="YouTube channel"
               className="field flex-1 text-sm"
-              disabled={busy !== null}
+              disabled={busy !== null || !operator}
             />
             <button
               type="button"
               className="btn btn-primary whitespace-nowrap"
-              disabled={busy !== null || !channelUrl.trim()}
+              disabled={busy !== null || !channelUrl.trim() || !operator}
               onClick={() => void persist(true)}
             >
               {busy === "save" ? "Saving…" : enabled ? "Update" : "Watch channel"}
@@ -118,7 +126,7 @@ export function WatchCard() {
             <button
               type="button"
               className="btn btn-ghost btn-xs"
-              disabled={busy !== null || !watch?.channelId}
+              disabled={busy !== null || !watch?.channelId || !operator}
               onClick={() => void checkNow()}
             >
               {busy === "poll" ? "Checking…" : "Check now"}
@@ -127,7 +135,7 @@ export function WatchCard() {
               <button
                 type="button"
                 className="btn btn-ghost btn-xs"
-                disabled={busy !== null}
+                disabled={busy !== null || !operator}
                 onClick={() => void persist(false)}
               >
                 Pause

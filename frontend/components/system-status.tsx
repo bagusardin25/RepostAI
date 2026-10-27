@@ -2,7 +2,9 @@
 
 import { useEffect, useId, useState } from "react";
 import { createPortal } from "react-dom";
+import { getOperatorKey, setOperatorKey } from "@frontend/lib/access";
 import { getHealth } from "@frontend/lib/api";
+import { useAccess } from "@frontend/lib/use-access";
 import {
   IconXMark,
   IconRefresh,
@@ -11,17 +13,23 @@ import {
 type Health = {
   cutter: boolean;
   mind: boolean;
+  /** The Mind is on but out of cognition credits, so packs use alternative processing. */
+  mindOutOfCredits: boolean;
   desk: boolean;
 };
 
 function loadHealth(): Promise<Health> {
   return getHealth()
-    .then((data) => ({
-      cutter: data.ffmpeg.available,
-      mind: data.minds.configured && data.minds.ok,
-      desk: data.db,
-    }))
-    .catch(() => ({ cutter: false, mind: false, desk: false }));
+    .then((data) => {
+      const outOfCredits = Boolean(data.minds.lowCognition);
+      return {
+        cutter: data.ffmpeg.available,
+        mind: data.minds.configured && data.minds.ok && data.minds.ready !== false && !outOfCredits,
+        mindOutOfCredits: data.minds.configured && data.minds.ok && outOfCredits,
+        desk: data.db,
+      };
+    })
+    .catch(() => ({ cutter: false, mind: false, mindOutOfCredits: false, desk: false }));
 }
 
 /** Header chip that opens the system status dialog, on the landing page and inside the app. */
@@ -87,13 +95,15 @@ export function SystemStatusButton() {
                 </div>
                 <div className="flex items-center justify-between p-2.5 cell hover:border-[var(--border-strong)] transition-colors">
                   <span className="text-[var(--fg)]">Mind</span>
-                  <StatusBadge ok={health?.mind} />
+                  <StatusBadge ok={health?.mind} offlineLabel={health?.mindOutOfCredits ? "Out of credits" : undefined} />
                 </div>
                 <div className="flex items-center justify-between p-2.5 cell hover:border-[var(--border-strong)] transition-colors">
                   <span className="text-[var(--fg)]">Saved projects</span>
                   <StatusBadge ok={health?.desk} />
                 </div>
               </div>
+
+              <OperatorKeyField />
 
               <div className="pt-2 flex justify-between items-center text-[11px] text-[var(--fg-muted)] border-t border-[var(--border)]">
                 <span>If a part is offline, wait a moment and check again.</span>
@@ -114,6 +124,69 @@ export function SystemStatusButton() {
           document.body,
         )}
     </>
+  );
+}
+
+/**
+ * Where the person who runs this RepostAI enters the operator key. It unlocks messaging the
+ * Mind, changing its rules and skills, channel watch, and deleting any pack.
+ */
+function OperatorKeyField() {
+  const fieldId = useId();
+  const { operator, keyRequired, checked } = useAccess();
+  const [value, setValue] = useState("");
+  const [stored, setStored] = useState(false);
+
+  useEffect(() => {
+    setStored(Boolean(getOperatorKey()));
+  }, [operator, checked]);
+
+  const status = !checked
+    ? "Checking…"
+    : !keyRequired
+      ? "This server has no operator key set, so operator tools are on for everyone. Set OPERATOR_KEY in production."
+      : operator
+        ? "Operator tools are on in this browser."
+        : stored
+          ? "This key was not accepted."
+          : "For the person who runs this RepostAI. Visitors do not need it.";
+
+  return (
+    <form
+      className="space-y-2 border-t border-[var(--border)] pt-3 text-xs"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!value.trim()) return;
+        setOperatorKey(value);
+        setValue("");
+      }}
+    >
+      <label htmlFor={fieldId} className="block font-semibold text-[var(--fg)]">
+        Operator key
+      </label>
+      <p className="text-[11px] leading-relaxed text-[var(--fg-muted)]" role="status">
+        {status}
+      </p>
+      {keyRequired && stored ? (
+        <button type="button" className="btn btn-ghost btn-xs" onClick={() => setOperatorKey(null)}>
+          Forget the key in this browser
+        </button>
+      ) : keyRequired ? (
+        <div className="flex gap-2">
+          <input
+            id={fieldId}
+            type="password"
+            autoComplete="off"
+            value={value}
+            onChange={(event) => setValue(event.target.value)}
+            className="field flex-1 h-8 text-xs"
+          />
+          <button type="submit" className="btn btn-ghost btn-xs" disabled={!value.trim()}>
+            Save
+          </button>
+        </div>
+      ) : null}
+    </form>
   );
 }
 
@@ -138,12 +211,12 @@ function SystemStatus({ health }: { health: Health | null }) {
   );
 }
 
-function StatusBadge({ ok }: { ok: boolean | undefined }) {
+function StatusBadge({ ok, offlineLabel = "Offline" }: { ok: boolean | undefined; offlineLabel?: string }) {
   if (ok === undefined) {
     return <span className="timecode text-[10px] text-[var(--fg-muted)]">Checking…</span>;
   }
   if (ok) {
     return <span className="timecode text-[10px] text-ok font-medium">Online</span>;
   }
-  return <span className="timecode text-[10px] text-[var(--fg-muted)]">Offline</span>;
+  return <span className="timecode text-[10px] text-[var(--fg-muted)]">{offlineLabel}</span>;
 }

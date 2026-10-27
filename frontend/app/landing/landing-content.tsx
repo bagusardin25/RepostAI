@@ -48,8 +48,8 @@ const LIMITS = [
     body: "Every cut is timed from the YouTube captions. If a video has none, the pack stops instead of guessing what was said.",
   },
   {
-    title: "Uploads need the link too",
-    body: "You can upload an MP4, WebM or MOV up to 500 MB. Add the same video's YouTube link so its captions can be read.",
+    title: "Uploads give the sharpest clips",
+    body: "A YouTube link is cut from the 360p copy YouTube allows. Upload the original MP4, WebM or MOV (up to 500 MB) for full quality, and add the same video's YouTube link so its captions can be read.",
   },
   {
     title: "One clip per platform",
@@ -187,13 +187,15 @@ export function LandingContent() {
                 <div className="border-t border-[var(--border-strong)] pt-4">
                   <dt className="font-semibold text-[var(--fg-bright)]">Channel watch</dt>
                   <dd className="mt-1 text-[var(--fg-muted)]">
-                    Point it at your channel. Each new upload starts a pack for you to review.
+                    Each new upload on the watched channel starts a pack for review. Until RepostAI has sign-in, the
+                    operator sets the channel.
                   </dd>
                 </div>
                 <div className="border-t border-[var(--border-strong)] pt-4">
                   <dt className="font-semibold text-[var(--fg-bright)]">Chat</dt>
                   <dd className="mt-1 text-[var(--fg-muted)]">
-                    Ask the Mind about a pack in the app, or on Telegram once you connect it.
+                    Read the Mind&apos;s conversation on the Mind page. Until RepostAI has sign-in, only the operator
+                    can message it.
                   </dd>
                 </div>
               </dl>

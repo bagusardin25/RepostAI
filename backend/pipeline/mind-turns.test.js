@@ -72,6 +72,25 @@ describe("conversationTurn", () => {
     const client = fakeClient([]);
     assert.equal(await conversationTurn(client, "main", "hello", { timeoutMs: 50 }), null);
   });
+
+  it("stops at once when onReject says a skipped reply means no answer is coming", async () => {
+    const client = fakeClient([
+      { messageText: "I've run out of cognition credits, so I can't build the package right now.", fingerprint: "f1" },
+      { messageText: '{"clips": []}', fingerprint: "f2" },
+    ]);
+    const seen = [];
+    const text = await conversationTurn(client, "main", "propose", {
+      timeoutMs: 1000,
+      accept: (reply) => reply.startsWith("{"),
+      onReject: (reply) => {
+        seen.push(reply);
+        return "stop";
+      },
+    });
+    assert.equal(text, null);
+    assert.equal(seen.length, 1);
+    assert.deepEqual(client.waits, ["f0"], "it did not wait for another reply");
+  });
 });
 
 function memoryStore() {
@@ -166,6 +185,21 @@ describe("createAsker", () => {
     assert.deepEqual(await first, { text: "pack 1 clips", saved: false });
     await wait(5);
     assert.deepEqual(sent, ["pack 1"]);
+  });
+
+  it("passes onReject through to the turn", async () => {
+    let given = null;
+    const onReject = () => "stop";
+    const ask = createAsker({
+      enqueue: createTurnQueue(),
+      turn: async (_prompt, options) => {
+        given = options.onReject;
+        return null;
+      },
+      store: memoryStore(),
+    });
+    await ask("pack", { priority: HIGH, timeoutMs: 1000, onReject });
+    assert.equal(given, onReject);
   });
 
   it("gives a turn only the time its caller has left", async () => {

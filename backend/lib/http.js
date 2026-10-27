@@ -31,7 +31,7 @@ export function corsHeaders(requestOrigin = "") {
   return {
     "Access-Control-Allow-Origin": resolveOrigin(requestOrigin),
     "Access-Control-Allow-Methods": "GET,POST,DELETE,OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, Range",
+    "Access-Control-Allow-Headers": "Content-Type, Range, X-Operator-Key, X-Owner-Key",
     "Access-Control-Expose-Headers": "Content-Range, Accept-Ranges, Content-Length",
     "Access-Control-Max-Age": "86400",
     Vary: "Origin",

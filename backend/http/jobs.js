@@ -1,6 +1,7 @@
 import { listClipsForJob, listJobs } from "../db/client.js";
 import { enqueueJob, processJob } from "../pipeline/process.js";
 import { publicJob } from "./serialize.js";
+import { newOwnerKey } from "../lib/access.js";
 import { defer, json } from "../lib/http.js";
 import { isPreviewRequest } from "../lib/sandbox.js";
 import { extractYoutubeId } from "../pipeline/youtube.js";
@@ -66,6 +67,8 @@ export async function POST(request) {
     return json({ error: "Invalid YouTube URL" }, 400);
   }
 
+  // Only this response carries the owner key; the browser keeps it to delete the pack later.
+  const owner = newOwnerKey();
   const job = await enqueueJob({
     youtubeUrl,
     transcript,
@@ -73,12 +76,13 @@ export async function POST(request) {
     fixture,
     file,
     sandbox: isPreviewRequest(request),
+    ownerKeyHash: owner.hash,
   });
   defer(async () => {
     await processJob(job.id);
   });
 
-  return json({ job: publicJob(job) }, 202);
+  return json({ job: publicJob(job), ownerKey: owner.key }, 202);
 }
 
 function optionalString(value) {

@@ -38,6 +38,7 @@ import { clipPlatformLabel } from "@frontend/lib/progress";
 import { ArtifactsPanel } from "@frontend/components/artifacts-panel";
 import { ClipCard, type ClipCardHandle } from "@frontend/components/clip-card";
 import { SelectionMethod } from "@frontend/components/selection-method";
+import { useAccess } from "@frontend/lib/use-access";
 import { VoiceInfluence } from "@frontend/components/voice-influence";
 import { ProcessingStage } from "@frontend/components/processing-stage";
 import { StatusPill } from "@frontend/components/status-pill";
@@ -78,7 +79,9 @@ export function JobWorkspace({ jobId }: { jobId: string }) {
   const [packView, setPackView] = useState<PackView>("all");
   const [stageVisible, setStageVisible] = useState(false);
   const [stageLeaving, setStageLeaving] = useState(false);
+  const access = useAccess();
   const status = job?.status;
+  const canDelete = job ? access.canDelete(job) : false;
 
   // Keep the progress stage on screen briefly after "ready" so it can finish
   // at 100% and fade out instead of vanishing when the clips arrive.
@@ -313,15 +316,17 @@ export function JobWorkspace({ jobId }: { jobId: string }) {
               </button>
             )}
 
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm btn-danger-quiet"
-              disabled={deleting}
-              onClick={() => void handleDeleteJob()}
-              title="Delete this project"
-            >
-              <span>{deleting ? "Deleting…" : "Delete"}</span>
-            </button>
+            {canDelete && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm btn-danger-quiet"
+                disabled={deleting}
+                onClick={() => void handleDeleteJob()}
+                title="Delete this project"
+              >
+                <span>{deleting ? "Deleting…" : "Delete"}</span>
+              </button>
+            )}
         </div>
       </header>
 
@@ -333,15 +338,17 @@ export function JobWorkspace({ jobId }: { jobId: string }) {
             <p className="font-semibold mb-0.5">This pack stopped</p>
             <p>{job.error}</p>
           </div>
-          <button
-            type="button"
-            className="btn btn-danger btn-xs whitespace-nowrap self-start"
-            disabled={deleting}
-            onClick={() => void handleDeleteJob()}
-          >
-            <IconTrash className="h-3 w-3" />
-            <span>Delete pack</span>
-          </button>
+          {canDelete && (
+            <button
+              type="button"
+              className="btn btn-danger btn-xs whitespace-nowrap self-start"
+              disabled={deleting}
+              onClick={() => void handleDeleteJob()}
+            >
+              <IconTrash className="h-3 w-3" />
+              <span>Delete pack</span>
+            </button>
+          )}
         </div>
       )}
 
@@ -489,7 +496,7 @@ export function JobWorkspace({ jobId }: { jobId: string }) {
             </span>
           </summary>
           <div className="px-1 pb-6 space-y-4 border-t border-[var(--border)] pt-5">
-            <SelectionMethod analyzer={job.analyzer} status={job.status} />
+            <SelectionMethod analyzer={job.analyzer} status={job.status} note={job.analyzerNote} />
 
             {followup && (
               <aside className="cell p-4 space-y-1.5">

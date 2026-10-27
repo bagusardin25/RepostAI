@@ -1,3 +1,5 @@
+import { accessHeaders, forgetOwnerKey, rememberOwnerKey } from "@frontend/lib/access";
+
 /** Live step data the backend keeps while a pack is processing (null once done). */
 export type JobProgress = {
   stage?: string;
@@ -20,6 +22,8 @@ export type JobSummary = {
   status: string;
   error: string | null;
   analyzer: "minds" | "minds_saved" | "fallback" | null;
+  /** Why the pack fell back instead of using the Mind's picks. */
+  analyzerNote?: string | null;
   createdAt: number;
   updatedAt?: number;
   hasTranscript: boolean;
@@ -82,7 +86,9 @@ export type MindDesk = {
     cognition?: number | null;
     species?: string | null;
   } | null;
+  /** Empty unless this browser holds the operator key; circleCount is always set. */
   circle: Array<{ email?: string; name?: string; isSteward?: boolean }>;
+  circleCount?: number;
   equippedSkills: Array<{ skillId: string; name?: string; description?: string }>;
   bazaarSkills: Array<{ skillId: string; name: string; description?: string; equippedCount?: number }>;
 };
@@ -209,6 +215,14 @@ async function parse<T>(res: Promise<Response> | Response): Promise<T> {
   return data;
 }
 
+type Created = { job: JobSummary; ownerKey?: string };
+
+/** Keeps the owner key the API hands back, so this browser can delete the pack later. */
+function keepOwnerKey(created: Created): Created {
+  rememberOwnerKey(created.job.id, created.ownerKey);
+  return created;
+}
+
 export function createJob(
   body: { youtubeUrl?: string; fixture?: boolean; file?: File },
   options: { onUploadProgress?: (loaded: number, total: number) => void } = {},
@@ -218,10 +232,10 @@ export function createJob(
     if (body.youtubeUrl) form.set("youtubeUrl", body.youtubeUrl);
     if (body.fixture) form.set("fixture", "true");
     form.set("file", body.file);
-    return uploadForm<{ job: JobSummary }>(apiUrl("/api/jobs"), form, options.onUploadProgress);
+    return uploadForm<Created>(apiUrl("/api/jobs"), form, options.onUploadProgress).then(keepOwnerKey);
   }
 
-  return parse<{ job: JobSummary }>(
+  return parse<Created>(
     fetch(apiUrl("/api/jobs"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -230,7 +244,7 @@ export function createJob(
         fixture: body.fixture,
       }),
     }),
-  );
+  ).then(keepOwnerKey);
 }
 
 // fetch() cannot report upload progress, so file uploads go through XHR.
@@ -317,8 +331,12 @@ export function retryJob(id: string) {
   return parse<{ ok: boolean }>(fetch(apiUrl(`/api/jobs/${id}`), { method: "POST" }));
 }
 
-export function deleteJob(id: string) {
-  return parse<{ ok: boolean; id: string }>(fetch(apiUrl(`/api/jobs/${id}`), { method: "DELETE" }));
+export async function deleteJob(id: string) {
+  const result = await parse<{ ok: boolean; id: string }>(
+    fetch(apiUrl(`/api/jobs/${id}`), { method: "DELETE", headers: accessHeaders(id) }),
+  );
+  forgetOwnerKey(id);
+  return result;
 }
 
 
@@ -340,7 +358,14 @@ export function getVoice() {
 }
 
 export function getMindDesk() {
-  return parse<MindDesk>(fetch(apiUrl("/api/mind")));
+  return parse<MindDesk>(fetch(apiUrl("/api/mind"), { headers: accessHeaders() }));
+}
+
+/** Whether this browser's operator key is accepted, and whether the server asks for one. */
+export function getAccess() {
+  return parse<{ operator: boolean; operatorKeyRequired: boolean }>(
+    fetch(apiUrl("/api/access"), { headers: accessHeaders() }),
+  );
 }
 
 export function getMindHistory(limit = 40) {
@@ -350,14 +375,16 @@ export function getMindHistory(limit = 40) {
 }
 
 export function seedMindTenets() {
-  return parse<{ ok: boolean; alias: string }>(fetch(apiUrl("/api/mind/tenets"), { method: "POST" }));
+  return parse<{ ok: boolean; alias: string }>(
+    fetch(apiUrl("/api/mind/tenets"), { method: "POST", headers: accessHeaders() }),
+  );
 }
 
 export function sendMindMessage(text: string) {
   return parse<{ ok: boolean; alias: string }>(
     fetch(apiUrl("/api/mind/messages"), {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...accessHeaders() },
       body: JSON.stringify({ text }),
     }),
   );
@@ -367,7 +394,7 @@ export function equipMindSkill(skillId: string) {
   return parse<{ ok: boolean }>(
     fetch(apiUrl("/api/mind/skills"), {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...accessHeaders() },
       body: JSON.stringify({ skillId }),
     }),
   );
@@ -381,7 +408,7 @@ export function saveWatch(body: { channelUrl: string; enabled: boolean }) {
   return parse<{ watch: WatchState }>(
     fetch(apiUrl("/api/watch"), {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...accessHeaders() },
       body: JSON.stringify(body),
     }),
   );
@@ -391,6 +418,7 @@ export function pollWatch() {
   return parse<{ watch: WatchState }>(
     fetch(apiUrl("/api/watch/poll"), {
       method: "POST",
+      headers: accessHeaders(),
     }),
   );
 }
@@ -403,9 +431,12 @@ export function getHealth() {
     minds: {
       configured: boolean;
       ok: boolean;
+      /** Reachable, on, and holding enough cognition credits to answer a pack. */
+      ready?: boolean;
       isEnabled?: boolean;
       hasTelegram?: boolean;
       cognition?: number | null;
+      lowCognition?: boolean;
     };
   }>(fetch(apiUrl("/api/health")));
 }

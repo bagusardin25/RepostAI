@@ -78,6 +78,10 @@ async function connect() {
   await ensureColumn(client, "voice_edits", "edited_hook", "TEXT");
   // 1 for packs started from a pull request preview (see lib/sandbox.js).
   await ensureColumn(client, "jobs", "sandbox", "INTEGER NOT NULL DEFAULT 0");
+  // Why a pack fell back instead of using the Mind's picks.
+  await ensureColumn(client, "jobs", "analyzer_note", "TEXT");
+  // SHA-256 of the key handed to the browser that created the pack (see lib/access.js).
+  await ensureColumn(client, "jobs", "owner_key_hash", "TEXT");
   return client;
 }
 
@@ -133,6 +137,8 @@ function mapJob(row) {
     status: row.status,
     error: row.error,
     analyzer: row.analyzer ?? null,
+    analyzerNote: row.analyzer_note ?? null,
+    ownerKeyHash: row.owner_key_hash ?? null,
     followup: parseJson(row.followup, null),
     artifacts: parseJson(row.artifacts, null),
     voiceApplied: parseJson(row.voice_applied, null),
@@ -171,8 +177,8 @@ export async function createJob(input) {
   await db.execute({
     sql: `INSERT INTO jobs (
       id, source_type, source_url, source_title, source_video_path,
-      transcript, duration_sec, status, sandbox, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?)`,
+      transcript, duration_sec, status, sandbox, owner_key_hash, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?)`,
     args: [
       input.id,
       input.sourceType,
@@ -182,6 +188,7 @@ export async function createJob(input) {
       input.transcript ?? "",
       input.durationSec ?? null,
       input.sandbox ? 1 : 0,
+      input.ownerKeyHash ?? null,
       ts,
       ts,
     ],
@@ -219,6 +226,7 @@ export async function updateJob(id, patch) {
     status: "status",
     error: "error",
     analyzer: "analyzer",
+    analyzerNote: "analyzer_note",
     followup: "followup",
     artifacts: "artifacts",
     voiceApplied: "voice_applied",

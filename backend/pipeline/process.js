@@ -17,7 +17,7 @@ import {
   probeDurationSec,
 } from "./ffmpeg.js";
 import { FIXTURE_DURATION_SEC, FIXTURE_TITLE, FIXTURE_TRANSCRIPT } from "./fixture.js";
-import { mindsConfigured, proposeClipsWithMinds, requestAutonomousFollowUp } from "./minds.js";
+import { fallbackNote, mindsConfigured, proposeClipsWithMinds, requestAutonomousFollowUp } from "./minds.js";
 import { clipsDir, ensureDataDirs, sourcesDir, uploadsDir } from "../lib/paths.js";
 import { fallbackArtifacts } from "./artifacts.js";
 import { fallbackClipRecipes } from "./recipes.js";
@@ -38,6 +38,7 @@ export async function enqueueJob(input) {
       transcript: FIXTURE_TRANSCRIPT,
       durationSec: FIXTURE_DURATION_SEC,
       sandbox: input.sandbox,
+      ownerKeyHash: input.ownerKeyHash,
     });
   }
 
@@ -58,6 +59,7 @@ export async function enqueueJob(input) {
     sourceVideoPath,
     transcript: input.transcript ?? "",
     sandbox: input.sandbox,
+    ownerKeyHash: input.ownerKeyHash,
   });
 }
 
@@ -81,6 +83,8 @@ export async function processJob(jobId) {
     let recipes = [];
     let analyzer = "fallback";
     let artifacts = fallbackArtifacts(source.transcript);
+    // Why a pack fell back, shown on the pack so a fallback is never silent.
+    let analyzerNote = mindsConfigured() ? null : "No Minds API key is set on the server.";
 
     if (mindsConfigured()) {
       try {
@@ -95,13 +99,17 @@ export async function processJob(jobId) {
         analyzer = result.savedAnswer ? "minds_saved" : "minds";
         if (result.artifacts) artifacts = result.artifacts;
       } catch (error) {
-        console.warn("Minds clip proposal failed, using fallback", error);
+        analyzerNote = fallbackNote(error);
+        console.warn(`Minds clip proposal failed, using fallback: ${analyzerNote}`);
       }
     }
 
     if (recipes.length === 0) {
       recipes = fallbackClipRecipes(source.transcript, source.durationSec, source.title);
       analyzer = "fallback";
+      analyzerNote ??= "The Mind's answer had no clips that fit this video.";
+    } else {
+      analyzerNote = null;
     }
 
     // Deleted while the moments were chosen: don't queue ffmpeg cuts for a pack that is gone.
@@ -110,7 +118,7 @@ export async function processJob(jobId) {
       return;
     }
     setProgress(jobId, { stage: "clipping", step: "cutting", done: 0, total: recipes.length });
-    await updateJob(jobId, { analyzer, artifacts, voiceApplied, status: "clipping" });
+    await updateJob(jobId, { analyzer, analyzerNote, artifacts, voiceApplied, status: "clipping" });
     await materializeClips(jobId, source.sourceVideoPath, recipes, {
       reuseCuts: job.sourceType === "fixture",
     });

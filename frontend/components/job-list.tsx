@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { listJobs, deleteJob, type JobSummary } from "@frontend/lib/api";
 import { formatDuration, formatRelative, packStatus, sourceTypeLabel } from "@frontend/lib/format";
 import { snapshotFrom, stepHeadline, useSmoothProgress } from "@frontend/lib/progress";
+import { useAccess } from "@frontend/lib/use-access";
 import { StatusPill } from "@frontend/components/status-pill";
 import { TestPackBadge } from "@frontend/components/test-pack-badge";
 import { useToast } from "@frontend/components/toast";
@@ -25,6 +26,7 @@ const LOAD_ERROR = "Couldn't load projects. Check the connection and retry.";
 
 export function JobList({ titleId }: { titleId?: string }) {
   const toast = useToast();
+  const access = useAccess();
   const [jobs, setJobs] = useState<JobSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<FilterTab>("all");
@@ -41,8 +43,8 @@ export function JobList({ titleId }: { titleId?: string }) {
       await deleteJob(jobId);
       setJobs((prev) => (prev ? prev.filter((j) => j.id !== jobId) : null));
       toast.success(`Deleted "${title}"`);
-    } catch {
-      toast.error("Couldn't delete this project. Try again.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Couldn't delete this project. Try again.");
     } finally {
       setDeletingId(null);
     }
@@ -231,16 +233,21 @@ export function JobList({ titleId }: { titleId?: string }) {
                   {pending > 0 ? null : (
                     <StatusPill value={packStatus(job.status, job.pendingReview ?? 0, job.clipCount ?? 0)} />
                   )}
-                  <button
-                    type="button"
-                    onClick={(e) => void handleDelete(e, job.id, job.sourceTitle)}
-                    disabled={deletingId === job.id}
-                    className="icon-btn relative z-10 h-9 w-9 hover:!text-[var(--bad)] hover:!bg-[var(--bad-bg)] opacity-80 sm:opacity-60 sm:group-hover:opacity-100 focus-visible:opacity-100"
-                    title="Delete project"
-                    aria-label={`Delete project ${job.sourceTitle}`}
-                  >
-                    <IconTrash className="h-3.5 w-3.5" aria-hidden="true" />
-                  </button>
+                  {/* Only the browser that started a pack, or the operator, may delete it. */}
+                  {access.canDelete(job) ? (
+                    <button
+                      type="button"
+                      onClick={(e) => void handleDelete(e, job.id, job.sourceTitle)}
+                      disabled={deletingId === job.id}
+                      className="icon-btn relative z-10 h-9 w-9 hover:!text-[var(--bad)] hover:!bg-[var(--bad-bg)] opacity-80 sm:opacity-60 sm:group-hover:opacity-100 focus-visible:opacity-100"
+                      title="Delete project"
+                      aria-label={`Delete project ${job.sourceTitle}`}
+                    >
+                      <IconTrash className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  ) : (
+                    <span className="h-9 w-9" aria-hidden="true" />
+                  )}
                   <IconChevronRight
                     className="hidden h-4 w-4 text-[var(--fg-subtle)] transition-transform duration-200 group-hover:translate-x-0.5 sm:block"
                     aria-hidden="true"

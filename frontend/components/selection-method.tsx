@@ -12,8 +12,16 @@ const EXPLANATION: Record<NonNullable<JobSummary["analyzer"]>, string> = {
 
 const CHOOSING = new Set(["queued", "fetching_source", "analyzing"]);
 
-/** Says whether the Mind or alternative processing picked this pack's moments. */
-export function SelectionMethod({ analyzer, status }: { analyzer: JobSummary["analyzer"]; status: string }) {
+/** Says whether the Mind or alternative processing picked this pack's moments, and why it fell back. */
+export function SelectionMethod({
+  analyzer,
+  status,
+  note,
+}: {
+  analyzer: JobSummary["analyzer"];
+  status: string;
+  note?: string | null;
+}) {
   const [title, detail] = analyzer
     ? [analyzerLabel(analyzer), EXPLANATION[analyzer]]
     : CHOOSING.has(status)
@@ -27,6 +35,12 @@ export function SelectionMethod({ analyzer, status }: { analyzer: JobSummary["an
       <p className="timecode text-[11px] text-[var(--fg-muted)]">How the moments were picked</p>
       <h2 className="section-title">{title}</h2>
       <p className="text-xs text-[var(--fg-muted)] leading-relaxed max-w-2xl">{detail}</p>
+      {analyzer === "fallback" && note ? (
+        <p className="text-xs text-[var(--fg)] leading-relaxed max-w-2xl">
+          <span className="font-semibold">Why the Mind was not used: </span>
+          {note}
+        </p>
+      ) : null}
     </section>
   );
 }

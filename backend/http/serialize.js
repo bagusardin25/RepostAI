@@ -7,7 +7,8 @@ function getFilename(filePath) {
 }
 
 export function publicJob(job) {
-  const { sourceVideoPath, transcript, ...rest } = job;
+  // ownerKeyHash stays on the server: only the creator's browser holds the key behind it.
+  const { sourceVideoPath, transcript, ownerKeyHash, ...rest } = job;
   const filename = getFilename(sourceVideoPath);
   return {
     ...rest,

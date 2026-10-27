@@ -34,9 +34,16 @@ export function createTurnQueue() {
 /**
  * Sends one message and waits for its reply. waitForReply() returns the first Mind
  * message after ours, which can be a late answer to an earlier turn, so replies that
- * `accept` rejects are skipped and the wait continues until the deadline.
+ * `accept` rejects are skipped and the wait continues until the deadline. `onReject` sees
+ * each skipped reply; when it returns "stop" the turn ends at once with no answer, for a
+ * reply that says no answer is coming (the Mind is out of credits, for example).
  */
-export async function conversationTurn(client, alias, messageText, { timeoutMs, accept = () => true }) {
+export async function conversationTurn(
+  client,
+  alias,
+  messageText,
+  { timeoutMs, accept = () => true, onReject = () => undefined },
+) {
   let after = await client.getLatestHistoryFingerprint(alias);
   await client.sendMessage({ alias, messageText });
   const deadline = Date.now() + timeoutMs;
@@ -51,6 +58,7 @@ export async function conversationTurn(client, alias, messageText, { timeoutMs, 
     const text = mindPlainText(outcome.reply.messageText ?? "");
     if (accept(text)) return text;
     console.warn(`Mind reply skipped, this turn does not accept it: ${text.replace(/\s+/g, " ").slice(0, 120)}`);
+    if (onReject(text) === "stop") return null;
     const fingerprint = outcome.reply.fingerprint;
     if (!fingerprint || fingerprint === after) return null;
     after = fingerprint;
@@ -75,7 +83,7 @@ export const MIN_TURN_MS = 15_000;
 export function createAsker({ enqueue, turn, store, minTurnMs = MIN_TURN_MS }) {
   const inflight = new Map();
 
-  return async function ask(prompt, { priority = LOW, timeoutMs, accept, reuseSaved = false, waitMs }) {
+  return async function ask(prompt, { priority = LOW, timeoutMs, accept, onReject, reuseSaved = false, waitMs }) {
     const deadline = waitMs ? Date.now() + waitMs : null;
     const key = promptKey(prompt);
     if (reuseSaved) {
@@ -84,13 +92,13 @@ export function createAsker({ enqueue, turn, store, minTurnMs = MIN_TURN_MS }) {
     }
     if (!inflight.has(key)) {
       const runTurn = () => {
-        if (!deadline) return turn(prompt, { timeoutMs, accept });
+        if (!deadline) return turn(prompt, { timeoutMs, accept, onReject });
         const left = deadline - Date.now();
         if (left < minTurnMs) {
           console.warn("Mind turn skipped, its caller stopped waiting in the queue");
           return null;
         }
-        return turn(prompt, { timeoutMs: Math.min(timeoutMs ?? left, left), accept });
+        return turn(prompt, { timeoutMs: Math.min(timeoutMs ?? left, left), accept, onReject });
       };
       const pending = enqueue(runTurn, priority)
         .then(async (text) => {

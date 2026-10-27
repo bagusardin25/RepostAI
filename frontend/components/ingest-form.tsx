@@ -429,7 +429,8 @@ export function IngestForm() {
                     Paste a YouTube link
                   </h1>
                   <p id={helpId} className="mt-2 text-[0.9375rem] leading-normal text-[var(--fg-muted)]">
-                    The video needs captions. You can also drop a video file anywhere on this page.
+                    The video needs captions. For the sharpest clips, drop the original file anywhere on this page:
+                    a link is cut from YouTube&apos;s 360p copy.
                   </p>
                 </div>
               </div>

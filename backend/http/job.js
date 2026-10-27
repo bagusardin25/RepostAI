@@ -5,6 +5,7 @@ import { comparePlatformClips, snapshotVoice, voiceHasHistory } from "../pipelin
 import { processJob } from "../pipeline/process.js";
 import { loadVoiceMemory } from "../pipeline/voice.js";
 import { publicClip, publicJobDetail } from "./serialize.js";
+import { canDeleteJob } from "../lib/access.js";
 import { defer, json } from "../lib/http.js";
 
 
@@ -62,6 +63,10 @@ export async function GET(_request, params) {
 export async function POST(_request, params) {
   const job = await getJob(params.id);
   if (!job) return json({ error: "Job not found" }, 404);
+  // A retry asks the Mind again, which costs credits; only a failed pack needs one.
+  if (job.status !== "failed") {
+    return json({ error: "Only a failed pack can be retried." }, 409);
+  }
 
   defer(async () => {
     await processJob(params.id);
@@ -70,9 +75,12 @@ export async function POST(_request, params) {
   return json({ ok: true, status: "queued" });
 }
 
-export async function DELETE(_request, params) {
+export async function DELETE(request, params) {
   const job = await getJob(params.id);
   if (!job) return json({ error: "Job not found" }, 404);
+  if (!canDeleteJob(request, job)) {
+    return json({ error: "Only the browser that started this pack, or the operator, can delete it." }, 403);
+  }
   const clips = await listClipsForJob(params.id);
 
   if (job.sourceVideoPath && fs.existsSync(job.sourceVideoPath)) {

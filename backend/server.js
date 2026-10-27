@@ -2,6 +2,7 @@ import fs from "node:fs";
 import { createServer } from "node:http";
 import path from "node:path";
 import { Readable } from "node:stream";
+import { GET as getAccess } from "./http/access.js";
 import { GET as getClip } from "./http/clip.js";
 import { POST as reviewClip } from "./http/clip-review.js";
 import { GET as getHealth } from "./http/health.js";
@@ -86,6 +87,7 @@ async function route(request, url) {
     return json({ ok: true, service: "repostai-backend" });
   }
   if (pathname === "/api/health" && method === "GET") return getHealth();
+  if (pathname === "/api/access" && method === "GET") return getAccess(request);
   if (pathname === "/api/jobs" && method === "GET") return listJobs(request);
   if (pathname === "/api/jobs" && method === "POST") return createJob(request);
   if (pathname === "/api/jobs/compare" && method === "GET") return compareJobs(request);

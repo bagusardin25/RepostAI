@@ -14,9 +14,14 @@ import {
 import { PageHeader } from "@frontend/components/page-header";
 import { useToast } from "@frontend/components/toast";
 import { IconChevronRight } from "@frontend/components/icons";
+import { useAccess } from "@frontend/lib/use-access";
+
+const OPERATOR_NOTE =
+  "Only the RepostAI operator can message the Mind or change it from here. Your reviews on the desk still teach it.";
 
 export default function MindPage() {
   const toast = useToast();
+  const access = useAccess();
   const bottomRef = useRef<HTMLDivElement>(null);
   const [desk, setDesk] = useState<MindDesk | null>(null);
   const [messages, setMessages] = useState<MindMessage[]>([]);
@@ -36,8 +41,9 @@ export default function MindPage() {
 
   useEffect(() => {
     let cancelled = false;
-    // The page does not wait for the Minds API: the rules are static, and a slow or failing
-    // Mind only affects the status card and the conversation.
+    // Loaded again once the operator key is accepted: the desk then includes the Mind's email
+    // and circle. The page does not wait for the Minds API: the rules are static, and a slow or
+    // failing Mind only affects the status card and the conversation.
     getMindDesk()
       .then((nextDesk) => {
         if (!cancelled) setDesk(nextDesk);
@@ -66,6 +72,19 @@ export default function MindPage() {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    if (!access.operator) return;
+    let cancelled = false;
+    getMindDesk()
+      .then((nextDesk) => {
+        if (!cancelled) setDesk(nextDesk);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [access.operator]);
 
   useEffect(() => {
     const last = messages.at(-1);
@@ -248,15 +267,25 @@ export default function MindPage() {
               <input
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
-                placeholder="Optional note to the Mind"
+                placeholder={access.operator ? "Optional note to the Mind" : "Operator only"}
                 aria-label="Optional note to the Mind"
+                aria-describedby={access.operator ? undefined : "mind-operator-note"}
                 className="field flex-1 text-sm"
-                disabled={sending || !desk?.ok}
+                disabled={sending || !desk?.ok || !access.operator}
               />
-              <button type="submit" className="btn btn-primary btn-sm" disabled={sending || !draft.trim() || !desk?.ok}>
+              <button
+                type="submit"
+                className="btn btn-primary btn-sm"
+                disabled={sending || !draft.trim() || !desk?.ok || !access.operator}
+              >
                 {sending ? "Sending…" : "Send"}
               </button>
             </form>
+            {access.checked && !access.operator && (
+              <p id="mind-operator-note" className="px-3 pb-3 text-[11px] text-[var(--fg-muted)] leading-relaxed">
+                {OPERATOR_NOTE}
+              </p>
+            )}
           </div>
         </details>
 
@@ -283,7 +312,13 @@ export default function MindPage() {
               <button type="button" className="btn btn-ghost btn-xs" onClick={() => void copyTenets()}>
                 Copy rules
               </button>
-              <button type="button" className="btn btn-ghost btn-xs" disabled={seeding || !desk?.ok} onClick={() => void seedTenets()}>
+              <button
+                type="button"
+                className="btn btn-ghost btn-xs"
+                disabled={seeding || !desk?.ok || !access.operator}
+                title={access.operator ? undefined : "Operator only"}
+                onClick={() => void seedTenets()}
+              >
                 {seeding ? "Sending…" : "Send rules to Mind"}
               </button>
             </div>
@@ -313,7 +348,10 @@ export default function MindPage() {
                 Alias <span className="block text-[var(--fg)] break-all">{desk?.alias ?? "…"}</span>
               </p>
               <p className="cell p-3 text-[var(--fg-muted)]">
-                Email <span className="block text-[var(--fg)] break-all">{desk?.mind?.email || (desk ? "None yet" : "…")}</span>
+                Email{" "}
+                <span className="block text-[var(--fg)] break-all">
+                  {desk?.mind?.email || (!desk ? "…" : access.operator ? "None yet" : "Shown to the operator")}
+                </span>
               </p>
             </div>
 
@@ -345,7 +383,8 @@ export default function MindPage() {
                       <button
                         type="button"
                         className="btn btn-ghost btn-xs shrink-0"
-                        disabled={equipping === skill.skillId}
+                        disabled={equipping === skill.skillId || !access.operator}
+                        title={access.operator ? undefined : "Operator only"}
                         onClick={() => void equip(skill.skillId)}
                       >
                         {equipping === skill.skillId ? "…" : "Equip"}
@@ -354,6 +393,12 @@ export default function MindPage() {
                   ))}
                 </ul>
               </div>
+            )}
+
+            {(desk?.circle ?? []).length === 0 && (desk?.circleCount ?? 0) > 0 && (
+              <p className="text-xs text-[var(--fg-muted)]">
+                Circle: {desk?.circleCount} {desk?.circleCount === 1 ? "member" : "members"}, shown to the operator.
+              </p>
             )}
 
             {(desk?.circle ?? []).length > 0 && (

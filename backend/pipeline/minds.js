@@ -5,11 +5,52 @@ import { tenetsSeedMessage } from "../lib/tenets.js";
 import { extractJsonObject } from "../lib/json.js";
 import { mindPlainText } from "../lib/mind-text.js";
 import { parseMindArtifacts } from "./artifacts.js";
-import { HIGH, LOW, conversationTurn, createAsker, createTurnQueue } from "./mind-turns.js";
+import { promptTranscript } from "./prompt-transcript.js";
+import { HIGH, LOW, conversationTurn, createAsker, createTurnQueue, promptKey } from "./mind-turns.js";
 import { parseMindClipRecipes } from "./recipes.js";
 import { describeReviewStyle, voiceMemoryPrompt } from "./voice.js";
 
 const ALIAS = process.env.MINDS_CONVERSATION_ALIAS || "main";
+
+// Below this cognition balance a pack does not ask the Mind at all. Out of credits, the Mind
+// still replies, but with a request to top up instead of clips, and every pack waited out the
+// full proposal time before falling back.
+const MIN_COGNITION = minCognition(process.env.MINDS_MIN_COGNITION);
+const LAST_PROPOSAL_KEY = "minds.lastProposal";
+
+export function minCognition(value) {
+  const parsed = Number(value);
+  return value !== undefined && value !== "" && Number.isFinite(parsed) && parsed >= 0 ? parsed : 1;
+}
+
+/** A Mind reply that asks for a cognition top-up instead of answering. */
+export function looksLikeCreditRefusal(text) {
+  const value = String(text ?? "");
+  return (
+    /\b(cognition|credits?)\b/i.test(value) &&
+    /\b(zero|ran out|run out|out of|top[- ]?up|running low|runway)\b/i.test(value)
+  );
+}
+
+/** A proposal that ended without clips, with a reason a creator can read on the pack. */
+export class MindNoClipsError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "MindNoClipsError";
+  }
+}
+
+/** The line a fallback pack shows under "How the moments were picked". */
+export function fallbackNote(error) {
+  if (error instanceof MindNoClipsError) return error.message;
+  const message = error instanceof Error ? error.message : String(error ?? "unknown error");
+  return `Could not reach the Mind: ${message}`.slice(0, 240);
+}
+
+function quoteReply(text, max = 140) {
+  const flat = String(text ?? "").replace(/\s+/g, " ").trim();
+  return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
+}
 
 // Every request shares one conversation, and waitForReply() takes the first Mind message
 // after ours, so packs processed together stole each other's replies and timed out into
@@ -64,50 +105,88 @@ async function ensureAlias() {
   return { mindsClient, mindId };
 }
 
+async function listOwnMinds(mindsClient) {
+  const humanId = parseHumanIdFromBuilderApiKey(process.env.MINDS_BUILDER_API_KEY);
+  const list = humanId ? await mindsClient.listMinds({ humanId }) : await mindsClient.listMinds();
+  return { list, mindId: process.env.MINDS_MIND_ID || list[0]?.mindId || null };
+}
+
+/** The Mind's cognition balance, or null when the Minds API does not say. */
+export async function readCognition() {
+  const mindsClient = client();
+  const { mindId } = await listOwnMinds(mindsClient);
+  if (!mindId) return null;
+  const balance = Number((await mindsClient.getCognitionBalance(mindId))?.cognition);
+  return Number.isFinite(balance) ? balance : null;
+}
+
+async function readLastProposal() {
+  try {
+    const saved = await getSetting(LAST_PROPOSAL_KEY);
+    return saved ? JSON.parse(saved) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function recordProposal(ok, reason = null) {
+  try {
+    await setSetting(LAST_PROPOSAL_KEY, JSON.stringify({ ok, reason, at: Math.floor(Date.now() / 1000) }));
+  } catch (error) {
+    console.warn("Could not record the Mind proposal result", error);
+  }
+}
+
+// Public: the health check is open to anyone, so it leaves out the Mind's email and wallet.
 export async function mindsHealth() {
   if (!mindsConfigured()) {
-    return { configured: false, ok: false };
+    return { configured: false, ok: false, ready: false };
   }
+  const lastProposal = await readLastProposal();
   try {
     const mindsClient = client();
-    const humanId = parseHumanIdFromBuilderApiKey(process.env.MINDS_BUILDER_API_KEY);
-    const list = humanId
-      ? await mindsClient.listMinds({ humanId })
-      : await mindsClient.listMinds();
-    const mindId = process.env.MINDS_MIND_ID || list[0]?.mindId || null;
+    const { list, mindId } = await listOwnMinds(mindsClient);
     let profile = null;
     if (mindId) {
       try {
         profile = await mindsClient.getMind(mindId);
       } catch {
-        profile = list.find((mind) => mind.mindId === mindId) ?? list[0] ?? null;
+        profile = null;
       }
     }
     let cognition = null;
     if (mindId) {
       try {
-        cognition = (await mindsClient.getCognitionBalance(mindId)).cognition;
+        const balance = Number((await mindsClient.getCognitionBalance(mindId))?.cognition);
+        cognition = Number.isFinite(balance) ? balance : null;
       } catch {
         cognition = null;
       }
     }
     const listed = list.find((mind) => mind.mindId === mindId) ?? list[0] ?? null;
+    const ok = Boolean(listed) && listed.isEnabled !== false;
+    const lowCognition = cognition !== null && cognition < MIN_COGNITION;
     return {
       configured: true,
-      ok: Boolean(listed) && listed.isEnabled !== false,
+      ok,
+      // ok says the Mind is reachable and on; ready also needs credits to answer a pack.
+      ready: ok && !lowCognition,
       mindCount: list.length,
       mindId,
       isEnabled: listed?.isEnabled !== false,
       hasTelegram: Boolean(listed?.hasTelegram ?? profile?.hasTelegram),
-      mindEmail: profile?.email ?? listed?.email ?? null,
-      walletAddress: profile?.walletAddress ?? null,
       cognition,
+      minCognition: MIN_COGNITION,
+      lowCognition,
+      lastProposal,
     };
   } catch (error) {
     return {
       configured: true,
       ok: false,
+      ready: false,
       error: error instanceof Error ? error.message : "Minds request failed",
+      lastProposal,
     };
   }
 }
@@ -123,22 +202,56 @@ const PROPOSAL_WAIT_MS = 120_000;
  * same sample and same learned style, gets that saved answer back instead of a new turn.
  */
 export async function proposeClipsWithMinds(input) {
-  const answer = await ask(buildPrompt(input), {
+  const prompt = buildPrompt(input);
+  const accept = (text) => hasClipRecipes(text, input.durationSec);
+  const result = (text, saved) => ({
+    recipes: parseMindClipRecipes(text, input.durationSec, input.transcript),
+    raw: text,
+    artifacts: parseMindArtifacts(text, input.transcript),
+    savedAnswer: saved,
+  });
+
+  // A saved demo answer needs no credits, so look for it before checking the balance.
+  if (input.reuseSavedAnswer) {
+    const saved = await getSetting(`mind.answer.${promptKey(prompt)}`).catch(() => null);
+    if (saved && accept(saved)) return result(saved, true);
+  }
+
+  let balance = null;
+  try {
+    balance = await readCognition();
+  } catch (error) {
+    console.warn("Could not read the Mind's cognition balance; asking it anyway", error);
+  }
+  if (balance !== null && balance < MIN_COGNITION) {
+    const reason = `The Mind had no cognition credits left (balance ${Math.max(0, Math.floor(balance))}), so it was not asked.`;
+    await recordProposal(false, reason);
+    throw new MindNoClipsError(reason);
+  }
+
+  let lastRejected = null;
+  const answer = await ask(prompt, {
     priority: HIGH,
     timeoutMs: 180_000,
     waitMs: PROPOSAL_WAIT_MS,
     reuseSaved: Boolean(input.reuseSavedAnswer),
-    accept: (text) => hasClipRecipes(text, input.durationSec),
+    accept,
+    onReject: (text) => {
+      lastRejected = text;
+      return looksLikeCreditRefusal(text) ? "stop" : undefined;
+    },
   });
   if (!answer) {
-    throw new Error(`Mind did not reply with clip packages within ${PROPOSAL_WAIT_MS / 1000}s`);
+    const reason = !lastRejected
+      ? `The Mind did not reply with clips within ${PROPOSAL_WAIT_MS / 1000}s.`
+      : looksLikeCreditRefusal(lastRejected)
+        ? "The Mind replied that it was out of cognition credits."
+        : `The Mind replied without clips: “${quoteReply(lastRejected)}”`;
+    await recordProposal(false, reason);
+    throw new MindNoClipsError(reason);
   }
-  return {
-    recipes: parseMindClipRecipes(answer.text, input.durationSec, input.transcript),
-    raw: answer.text,
-    artifacts: parseMindArtifacts(answer.text, input.transcript),
-    savedAnswer: answer.saved,
-  };
+  if (!answer.saved) await recordProposal(true);
+  return result(answer.text, answer.saved);
 }
 
 function hasClipRecipes(text, durationSec) {
@@ -295,7 +408,12 @@ function buildPrompt(input) {
     )
     .join("\n");
 
-  const transcript = input.transcript.slice(0, 12_000);
+  // Long videos used to send only their first 12,000 characters, so the Mind never saw most of
+  // the video. It now gets excerpts from across the whole video within the same budget.
+  const { text: transcript, excerpted } = promptTranscript(input.transcript);
+  const transcriptNote = excerpted
+    ? "\nThis video is long, so the transcript below is excerpted from across the whole video. Choose windows only inside the excerpts shown.\n"
+    : "";
 
   return `You are RepostAI, a persistent content-repurposing strategist for one creator.
 
@@ -313,7 +431,7 @@ Duration seconds: ${input.durationSec ?? "unknown"}
 
 Platform limits:
 ${limits}
-
+${transcriptNote}
 Transcript (timestamped):
 ${transcript}
 
