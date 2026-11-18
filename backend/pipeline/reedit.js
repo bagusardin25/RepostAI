@@ -5,6 +5,7 @@ import { directorConfigured } from "./claude/director.js";
 import { ffmpegAvailable } from "./ffmpeg.js";
 import { probeMedia } from "./edit/probe.js";
 import {
+  editedTitleCard,
   makeEditDeps,
   makePlanDir,
   planEdls,
@@ -137,7 +138,8 @@ export async function runReEdit(clipId, { request, skill, preset }) {
       skillId: skill.id,
       skillVersion: skill.version,
       planner,
-      ...(request.hook ? { titleCard: request.hook } : {}),
+      // The title burned into the new video (a typed hook already won inside planEdls).
+      ...(request.hook || editedTitleCard(edl) ? { titleCard: request.hook ?? editedTitleCard(edl) } : {}),
       // A re-edit sends the clip back to review; the hook and caption the creator edited are kept.
       status: "needs_review",
       reviewedAt: null,

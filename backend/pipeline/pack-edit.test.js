@@ -141,8 +141,8 @@ describe("a demo pack with the fake Claude", { skip: noFfmpeg }, () => {
     const tiktok = clips.find((clip) => clip.platform === "tiktok");
     assert.equal(tiktok.skillId, "punchy-talking-head");
     assert.equal(tiktok.planner, "claude");
-    assert.equal(tiktok.titleCard, "One hook per platform");
     assert.equal(tiktok.edl.hook.text.toLowerCase().includes("one source, three jobs"), true, "the plan's title card is burned in");
+    assert.equal(tiktok.titleCard, "One source, three jobs", "the clip keeps the title burned into its video, not the pack plan's");
     assert.ok(tiktok.edl.zooms.length >= 1, "the planned zoom reached the EDL");
     assert.ok(coldMs <= 120_000, `cold demo pack took ${coldMs} ms`);
     assert.deepEqual(leftoverTempDirs(), [], "no render or planning folders are left");

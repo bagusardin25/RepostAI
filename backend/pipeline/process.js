@@ -18,6 +18,7 @@ import { extractFrames } from "./edit/frames.js";
 import { missingRequired, probeMedia, ffmpegCapabilities } from "./edit/probe.js";
 import { snapshotVoice } from "./lineage.js";
 import {
+  editedTitleCard,
   makeEditDeps,
   makePlanDir,
   planEdls,
@@ -30,7 +31,7 @@ import {
 } from "./pack-edit.js";
 import { clearProgress, setProgress } from "./progress.js";
 import { loadVoiceMemory, voiceSourceKey } from "./voice.js";
-import { skillCatalogue } from "./skills/registry.js";
+import { getSkill, skillCatalogue } from "./skills/registry.js";
 import { downloadYoutubeVideo, fetchYoutubeMeta } from "./youtube.js";
 
 export async function enqueueJob(input) {
@@ -361,6 +362,8 @@ async function editClips(job, clips, { sourcePath, media }) {
         await updateClipRender(clip.id, {
           edl,
           planner,
+          // The title burned into the video is the clip's title everywhere else too.
+          ...(editedTitleCard(edl) ? { titleCard: editedTitleCard(edl) } : {}),
           skillVersion: edl.skill.version,
           durationSec: Math.max(1, Math.round(edl.durationSec)),
         });
@@ -465,6 +468,9 @@ async function writeFollowUp(jobId) {
       title: job.sourceTitle,
       platforms: clips.map((clip) => clip.platform),
       skills: [...new Set(clips.map((clip) => clip.skillId).filter(Boolean))].sort(),
+      clips: await Promise.all(
+        clips.map(async (clip) => ({ platform: clip.platform, skillId: clip.skillId, skillName: clip.skillId ? ((await getSkill(clip.skillId))?.name ?? null) : null })),
+      ),
       reuseSaved: job.sourceType === "fixture",
       sandbox: job.sandbox,
     });

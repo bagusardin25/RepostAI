@@ -7,7 +7,7 @@ import { dataRoot } from "../../lib/paths.js";
 import * as defaultSafeZone from "../../lib/safe-zones.js";
 import { splitIntoLines, wrapText } from "./ass.js";
 import { autoKeywords } from "./keywords.js";
-import { floorToGrid, roundToGrid } from "./segments.js";
+import { endsSentence, floorToGrid, roundToGrid } from "./segments.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const BUILTIN_SKILLS_DIR = path.resolve(HERE, "../../skills");
@@ -142,6 +142,17 @@ function letter(i) {
 }
 
 /** Applies the plan's word removals by splitting candidate segments; returns the pieces and notes. */
+/**
+ * True when words from..to are one or more whole sentences. Captions without punctuation cannot say, so they pass;
+ * the last word of the clip counts as a sentence end.
+ */
+export function wholeSentences(words, from, to) {
+  if (!words.some(endsSentence)) return true;
+  const startsLine = from === 0 || endsSentence(words[from - 1]);
+  const endsLine = to === words.length - 1 || endsSentence(words[to]);
+  return startsLine && endsLine;
+}
+
 function applyRemovals({ plan, preset, words, segments, analysis, fps, notes }) {
   let pieces = segments.map((s) => ({ parent: s.id, srcStart: s.srcStart, srcEnd: s.srcEnd }));
   const removals = [...(plan?.removeWords ?? [])].sort((a, b) => a.fromWord - b.fromWord);
@@ -164,6 +175,10 @@ function applyRemovals({ plan, preset, words, segments, analysis, fps, notes }) 
     }
     const first = words[removal.fromWord];
     const last = words[removal.toWord];
+    if (removal.reason === "tangent" && !wholeSentences(words, removal.fromWord, removal.toWord)) {
+      notes.push(`Kept a ${label} at ${fmtTime(first.start)} (${count} word${count === 1 ? "" : "s"}): it is not a whole sentence, so cutting it would chop a line`);
+      continue;
+    }
     const rawA = removal.fromWord > 0 ? words[removal.fromWord - 1].end : first.start;
     const rawB = removal.toWord + 1 < words.length ? words[removal.toWord + 1].start : last.end;
     const a = nearestAnchor(anchors, rawA, 0.25);
@@ -248,8 +263,14 @@ function panFor(preset, entry, crop, lenSec) {
   return { cx: r3(clamp(crop.cx + dx * factor, 0, 1)), cy: r3(clamp(crop.cy + dy * factor, 0, 1)) };
 }
 
-/** Maps source words onto output time; a word cut by a boundary keeps its kept part when it is ≥ 0.06 s. */
-function mapWords(words, segments) {
+// Share of a word that must be heard in the video before it gets a subtitle.
+const MIN_KEPT_SHARE = 0.6;
+
+/**
+ * Maps source words onto output time. A word cut by a boundary is subtitled only when most of it is kept
+ * (at least 60 % and 0.06 s), so a cut never leaves a caption for a word the viewer does not hear.
+ */
+export function mapWords(words, segments) {
   const kept = [];
   for (const word of words) {
     let best = null;
@@ -258,8 +279,9 @@ function mapWords(words, segments) {
       const b = Math.min(word.end, seg.srcEnd);
       const overlap = b - a;
       if (overlap <= 0) return;
-      const whole = overlap >= word.end - word.start - 1e-6;
-      if (!whole && overlap < 0.06) return;
+      const length = word.end - word.start;
+      const whole = overlap >= length - 1e-6;
+      if (!whole && (overlap < 0.06 || overlap < length * MIN_KEPT_SHARE)) return;
       if (!best || overlap > best.overlap) best = { overlap, index, a, b, seg };
     });
     if (!best) continue;

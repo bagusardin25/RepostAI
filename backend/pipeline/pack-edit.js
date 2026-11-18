@@ -84,7 +84,7 @@ export async function prepareClip({ item, source, sourcePath, cues, framesDir })
   const words = wordsAll
     .filter((word) => (word.start + word.end) / 2 >= window.startSec && (word.start + word.end) / 2 <= window.endSec)
     .map((word, i) => ({ ...word, i }));
-  const segments = candidateSegments({ window, silences: analysis.silences, preset, fps: preset.output.fps });
+  const segments = candidateSegments({ window, silences: analysis.silences, preset, fps: preset.output.fps, words: wordsAll });
 
   let frames = [];
   try {
@@ -185,6 +185,16 @@ export async function planEdls({ job, source, sourcePath, items, instructions = 
     return { edl: validation.edl, errors: validation.errors, planner: planners[index] };
   });
   return { results: out, note, deps };
+}
+
+/**
+ * The title an EDL burns into its video, in the plan's own casing (the hook may be uppercased for the screen),
+ * or null when the plan has none. Stored as the clip's titleCard so the card, the API and a later re-edit all use
+ * the title the viewer sees.
+ */
+export function editedTitleCard(edl) {
+  const title = String(edl?.plan?.titleCard ?? "").replace(/\s+/g, " ").trim();
+  return title || null;
 }
 
 /** Planning folder for one pack or re-edit; removed by the caller in `finally`. */

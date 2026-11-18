@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { cropRect, buildEdl, mapSourceToOutput, summarizeEdl, validateEdl } from "./edl.js";
+import { cropRect, buildEdl, mapSourceToOutput, mapWords, summarizeEdl, validateEdl, wholeSentences } from "./edl.js";
 import { fakeDeps, presets, sampleInput, sampleWords } from "./testkit.js";
 
 const jsonSchema = await import("../../lib/json-schema.js").catch(() => null);
@@ -662,5 +662,50 @@ describe("summarizeEdl and mapSourceToOutput", () => {
     assert.equal(mapSourceToOutput(edl, 7.2), null);
     assert.equal(mapSourceToOutput(edl, 0.5), null);
     assert.equal(mapSourceToOutput(edl, 13), edl.durationSec);
+  });
+});
+
+describe("subtitles and cuts stay on what the viewer hears (live run 1)", () => {
+  const word = (i, text, start, end) => ({ i, text, start, end, cue: 0 });
+
+  it("subtitles a word cut by a boundary only when at least 60 % of it is kept", () => {
+    const words = [word(0, "kept", 1.0, 1.5), word(1, "mostly", 1.8, 2.3), word(2, "barely", 2.6, 3.1)];
+    const segments = [{ srcStart: 0.9, srcEnd: 2.2, outStart: 0 }, { srcStart: 2.85, srcEnd: 4, outStart: 1.3 }];
+    // "mostly": 0.4 of 0.5 s kept (80 %); "barely": 0.25 of 0.5 s kept (50 %)
+    assert.deepEqual(mapWords(words, segments).map((w) => w.text), ["kept", "mostly"]);
+  });
+
+  it("knows whole sentences from punctuation, and lets unpunctuated captions pass", () => {
+    const words = ["One", "two.", "Three", "four.", "Five"].map((text, i) => word(i, text, i, i + 0.5));
+    assert.equal(wholeSentences(words, 2, 3), true);
+    assert.equal(wholeSentences(words, 4, 4), true, "the last word of the clip ends a sentence");
+    assert.equal(wholeSentences(words, 1, 2), false);
+    assert.equal(wholeSentences(words, 0, 0), false);
+    const plain = ["so", "this", "is"].map((text, i) => word(i, text, i, i + 0.5));
+    assert.equal(wholeSentences(plain, 1, 1), true);
+  });
+
+  const pauses = [{ start: 6.95, end: 7.0 }, { start: 7.55, end: 7.6 }];
+  const analysis = { hasAudio: true, silences: [], pauses };
+  const plan = (reason) => ({
+    platform: "tiktok", removeWords: [{ fromWord: 20, toWord: 21, reason }], reframe: [], zooms: [], emphasis: [], transitions: [],
+    sfx: [], titleCard: "", gradePreset: null, notes: "",
+  });
+  const withText = (edits) => sampleWords(40).map((w) => (edits[w.i] ? { ...w, text: edits[w.i] } : w));
+
+  it("keeps a tangent that starts or ends inside a sentence, with a note", () => {
+    const edl = build("punchy-talking-head", { analysis, plan: plan("tangent"), words: withText({ 5: "first.", 30: "later." }) });
+    assert.equal(edl.segments.length, 3);
+    assert.match(edl.notes.join("|"), /Kept a tangent at 0:07\.0 \(2 words\): it is not a whole sentence/);
+  });
+
+  it("cuts a tangent that is a whole sentence", () => {
+    const edl = build("punchy-talking-head", { analysis, plan: plan("tangent"), words: withText({ 19: "before.", 21: "aside." }) });
+    assert.deepEqual(edl.segments.map((s) => s.id), ["s1", "s2a", "s2b", "s3"]);
+  });
+
+  it("still cuts a filler inside a sentence", () => {
+    const edl = build("punchy-talking-head", { analysis, plan: plan("filler"), words: withText({ 5: "first.", 30: "later." }) });
+    assert.deepEqual(edl.segments.map((s) => s.id), ["s1", "s2a", "s2b", "s3"]);
   });
 });

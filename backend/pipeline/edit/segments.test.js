@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { candidateSegments, ceilToGrid, floorToGrid, refineWindow, roundToGrid } from "./segments.js";
+import { candidateSegments, ceilToGrid, floorToGrid, refineWindow, roundToGrid, silenceBetweenSentences, snapToSentences } from "./segments.js";
 import { presets } from "./testkit.js";
 
 const clean = presets["clean-default"];
@@ -137,5 +137,86 @@ describe("candidateSegments", () => {
     const preset = { ...punchy, pacing: { ...punchy.pacing, minSegmentSec: 0.5, minSilenceSec: 0.5 } };
     const segs = candidateSegments({ window: { startSec: 0, endSec: 700 }, silences, preset, ...opts });
     assert.ok(segs.length <= 200);
+  });
+});
+
+describe("snapToSentences and refineWindow on sentence edges (live run 1)", () => {
+  // Words a second apart; `.` ends a sentence.
+  const seq = (texts, from = 10) => texts.map((text, i) => ({ i, text, start: from + i, end: from + i + 0.8, cue: 0 }));
+  const opts = { platform: "x", fps: 30, sourceDurationSec: 600 };
+
+  it("drops the first words of the next sentence at the end (X clip: ...territory. I'll give you)", () => {
+    const list = seq(["It", "starts", "to", "verge", "into", "slop", "territory.", "I'll", "give", "you", "an", "example."]);
+    assert.deepEqual(snapToSentences(list, 0, 9), { firstIdx: 0, lastIdx: 6 });
+    const r = refineWindow({ startSec: 10, endSec: 19.8 }, list, {}, clean, opts);
+    assert.equal(r.words.at(-1).text, "territory.");
+    assert.ok(r.endSec < 17 + 0.01, `ends before "I'll" starts (${r.endSec})`);
+  });
+
+  it("drops the tail of the previous sentence at the start (Instagram clip: trend. What OpenAI...)", () => {
+    const list = seq(["continues", "that", "trend.", "What", "OpenAI", "models", "are", "good", "for.", "Next"]);
+    assert.deepEqual(snapToSentences(list, 2, 8), { firstIdx: 3, lastIdx: 8 });
+    const r = refineWindow({ startSec: 12, endSec: 18.8 }, list, {}, clean, opts);
+    assert.equal(r.words[0].text, "What");
+    assert.ok(r.startSec > 12.8 - 0.01, `starts after "trend." ends (${r.startSec})`);
+  });
+
+  it("extends to a sentence end that is closer than the one behind", () => {
+    const list = seq(["One", "two", "three.", "Four", "five", "six", "seven", "eight", "nine."]);
+    // backward to "three." costs 5 s (over the limit); forward to "nine." costs 1 s
+    assert.deepEqual(snapToSentences(list, 0, 7), { firstIdx: 0, lastIdx: 8 });
+  });
+
+  it("never extends past the platform maximum", () => {
+    const list = seq(["One", "two", "three.", "Four", "five", "six", "seven", "eight", "nine."]);
+    assert.deepEqual(snapToSentences(list, 0, 7, { maxDuration: 8.5 }), { firstIdx: 0, lastIdx: 7 });
+  });
+
+  it("keeps at least 60 % of the planned speech when backing up", () => {
+    const list = seq(["One.", "two", "three", "four", "five"]);
+    // the only earlier sentence end would leave 0.8 s of 4.8 s
+    assert.deepEqual(snapToSentences(list, 0, 4), { firstIdx: 0, lastIdx: 4 });
+  });
+
+  it("leaves captions without punctuation as they are", () => {
+    const list = seq(["so", "this", "is", "it", "and", "then"]);
+    assert.deepEqual(snapToSentences(list, 1, 4), { firstIdx: 1, lastIdx: 4 });
+  });
+});
+
+describe("candidateSegments only jump-cuts where it does not break a line (live run 1)", () => {
+  const w = (text, start, end) => ({ text, start, end });
+  // "...takes that to an | extreme. | It gets so minimal" with a breath inside the first sentence and dead air after it
+  const words = [
+    w("takes", 10.0, 10.3), w("that", 10.35, 10.6), w("to", 10.65, 10.8), w("an", 10.85, 11.0),
+    w("extreme.", 11.5, 12.0),
+    w("It", 12.8, 12.95), w("gets", 13.0, 13.3), w("so", 13.35, 13.5), w("minimal.", 13.55, 14.1),
+  ];
+  const window = { startSec: 9.9, endSec: 14.2 };
+  const inside = { start: 11.0, end: 11.5 }; // 0.5 s breath before "extreme."
+  const between = { start: 12.0, end: 12.8 }; // 0.8 s after "extreme."
+
+  it("cuts dead air between sentences but not a breath inside one (Instagram: to an | extreme)", () => {
+    const segs = candidateSegments({ window, silences: [inside, between], preset: punchy, fps: 30, words });
+    assert.equal(segs.length, 2);
+    assert.ok(segs[0].srcEnd > 12.0 && segs[1].srcStart < 12.8, JSON.stringify(segs));
+  });
+
+  it("still cuts a long pause inside a sentence", () => {
+    const long = [w("takes", 8.0, 8.3), w("that", 8.35, 8.6), w("to", 8.65, 8.8), w("an", 8.85, 9.0), w("extreme.", 10.3, 10.8)];
+    const segs = candidateSegments({ window: { startSec: 7.9, endSec: 10.9 }, silences: [{ start: 9.0, end: 10.3 }], preset: punchy, fps: 30, words: long });
+    assert.equal(segs.length, 2);
+  });
+
+  it("skips a cut that would save under a quarter second", () => {
+    const short = { start: 12.0, end: 12.35 }; // 0.35 s minus 2 x 0.08 s padding = 0.19 s saved
+    const segs = candidateSegments({ window, silences: [short], preset: punchy, fps: 30, words });
+    assert.equal(segs.length, 1);
+  });
+
+  it("treats every silence as a sentence edge when the captions have no punctuation", () => {
+    assert.equal(silenceBetweenSentences(inside, [w("so", 10, 10.5), w("then", 11.6, 12)]), true);
+    assert.equal(silenceBetweenSentences(inside, words), false);
+    assert.equal(silenceBetweenSentences(between, words), true);
   });
 });

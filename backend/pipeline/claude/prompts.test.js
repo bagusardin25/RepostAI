@@ -207,6 +207,14 @@ describe("planEdits layout", () => {
     assert.equal(lines[2], "Words: [8.0] w0 Hey w1 so w2 um w3 I w4 used w5 to [10.4] w6 spend w7 four w8 hours w9 chopping w10 clips");
   });
 
+  it("gives the editor the pack's title card, so the title is kept unless the clip no longer says it", () => {
+    const text = clipBlock({ ...sampleClipInput(), titleCard: "Stop  chopping clips", hook: "I used to spend four hours" });
+    assert.equal(text.split("\n")[1], "Title card from the pack: Stop chopping clips");
+    assert.match(editorSystem(), /Return it word for word unless the words kept in this clip no longer say it/);
+    assert.match(editorSystem(), /Never use removeWords to trim its first or last words/);
+    assert.match(editorSystem(), /code keeps any tangent that starts or ends inside a sentence/);
+  });
+
   it("puts one time stamp per cue and clip-local word indices", () => {
     const text = clipBlock(sampleClipInput());
     assert.equal(text.match(/\[\d+\.\d\]/g).length, 2);
@@ -280,6 +288,18 @@ describe("distill, follow-up and chat prompts", () => {
     assert.match(text, /Rewrite the style memory\.$/);
     assert.match(distillTask({}), /\(no rules yet\)/);
     assert.match(distillTask({}), /Recent reviews \(style only\): none/);
+  });
+
+  it("tells the follow-up which skill edited which clip, so it cannot claim one skill for all", () => {
+    const text = followUpTask({
+      title: "My video",
+      platforms: ["tiktok", "x"],
+      skills: ["clean-default", "punchy-talking-head"],
+      clips: [{ platform: "tiktok", skillId: "punchy-talking-head", skillName: "Punchy talking head" }, { platform: "x", skillId: "clean-default", skillName: null }],
+    });
+    assert.match(text, /- tiktok: Punchy talking head \(punchy-talking-head\)\n- x: clean-default/);
+    assert.doesNotMatch(text, /Skills used:/);
+    assert.match(text, /Name a skill only for the clips listed with it above/);
   });
 
   it("asks for a reminder and a next move with their limits", () => {

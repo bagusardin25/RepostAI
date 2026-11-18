@@ -92,9 +92,10 @@ export function directorSystem(catalogue) {
     "- x: 8–25s. Caption is a single sentence under 220 characters.",
     "- Each platform MUST use a different time window (different startSec and endSec). Never return the same slice three times.",
     "- Start the window on the claim itself. Do not start on a false start, \"excuse me\", or a broken fragment.",
+    "- startSec is the start of a sentence and endSec the end of one. Never end on the first words of the next sentence (\"I'll give you\", \"So the\"); code moves each edge to the nearest sentence edge.",
     "- hook = the first intelligible sentence spoken inside that window. Do not paraphrase it into a different claim.",
     "- reason = the clock range (m:ss–m:ss) and why that spoken line fits the platform. Never say \"second zero\" unless startSec is 0.",
-    "- caption = post text for that platform only. No hashtags in the caption. No \"full breakdown\" line.",
+    "- caption = post text for that platform only, about what is said inside that window and nothing from outside it. No hashtags in the caption. No \"full breakdown\" line.",
     "- hashtags = words that appear in that clip. tiktok 3–4, instagram 4–5, x 1–2. Do not use #fyp, #repostai or #creators.",
     "- titleCard = the on-screen title burned into the first seconds: at most 7 words, taken from the hook, same claim.",
     "",
@@ -191,12 +192,15 @@ export function editorSystem() {
     "- Every decision refers to word indices (w0, w1, ...) and segment ids (s1, s2, ...) that exist in the request. Never invent an index or an id, and never write times.",
     "- Word indices are local to each clip and start at 0 in every clip.",
     "- removeWords: remove only fillers, false starts, repetitions and tangents, and never a word that carries the claim. fromWord and toWord are inclusive. Use the removals the skill allows.",
+    "- The window already starts and ends on whole sentences. Never use removeWords to trim its first or last words.",
+    "- A tangent is one or more whole sentences that leave the point; code keeps any tangent that starts or ends inside a sentence. Never cut a lead-in that sets up the claim, or a line the title card or hook uses.",
+    "- When unsure, keep the words: a missed filler is better than an awkward cut. A cut mid-sentence or between two words that belong together sounds broken.",
     "- reframe: one entry per candidate segment. cx and cy are the centre of the speaking subject as a share of the frame width and height (the frames carry a light grid at 0.25, 0.5 and 0.75). Keep the eyes about a third from the top of the crop. zoom 1 is the widest 9:16 crop. panTo is null unless the skill allows a pan.",
     "- zooms underline the strongest lines of the clip, not every line. Keep at least the skill's minimum gap between them and never exceed its maximum scale.",
     "- emphasis: colour at most the skill's maximum per caption chunk. Use keyword for idea words and strong for the one word that lands a line.",
     "- transitions: only between segments, only types the skill allows. Every other boundary is a cut.",
     "- sfx: only sounds the skill allows, placed at the start of a word, and only where they help.",
-    "- titleCard: at most 7 words, the same claim as the hook.",
+    "- titleCard: each clip comes with the pack's title card. Return it word for word unless the words kept in this clip no longer say it; then write a new one of at most 7 words from the kept words, same claim as the hook. The creator sees this exact title in the video and on the clip card.",
     "- gradePreset: one of the skill's allowed presets when the frames call for it (for example warm for cold mixed light), otherwise null to keep the skill's own.",
     "- notes: one or two sentences for the creator on what you did.",
     "- Obey the skill limits given with each skill. Keep the creator's style memory.",
@@ -250,6 +254,7 @@ function segmentWordRange(segment, words) {
 export function clipBlock(clip) {
   const { platform, window, skill, words = [], segments = [] } = clip;
   const header = `### Clip ${platform} — window ${clockLabel(window.startSec, 1)}–${clockLabel(window.endSec, 1)} — skill ${skill.id}`;
+  const title = String(clip.titleCard || clip.hook || "").replace(/\s+/g, " ").trim();
   const segmentLine = segments
     .map((segment) => `${segment.id} ${segment.srcStart.toFixed(2)}–${segment.srcEnd.toFixed(2)}${segmentWordRange(segment, words)}`)
     .join(" | ");
@@ -262,7 +267,8 @@ export function clipBlock(clip) {
     }
     parts.push(`w${word.i} ${word.text}`);
   }
-  return `${header}\nSegments: ${segmentLine}\nWords: ${parts.join(" ")}`;
+  const titleLine = title ? `\nTitle card from the pack: ${title}` : "";
+  return `${header}${titleLine}\nSegments: ${segmentLine}\nWords: ${parts.join(" ")}`;
 }
 
 export function editFrameLabel(platform, frame, segments = []) {
@@ -312,15 +318,18 @@ export function distillTask({ rules = [], skillPreferences = [], reviews = [], n
 
 /* ---------- writeFollowUp ---------- */
 
-export function followUpTask({ title, platforms = [], skills = [] } = {}) {
+export function followUpTask({ title, platforms = [], skills = [], clips = [] } = {}) {
   const lines = [
     `The clip packages for "${title}" are ready for human review. Do not publish.`,
     `Platforms: ${platforms.join(", ") || "tiktok, instagram, x"}`,
   ];
-  if (skills.length) lines.push(`Skills used: ${skills.join(", ")}`);
+  if (clips.length) {
+    lines.push("Each clip and the skill that edited it:");
+    for (const clip of clips) lines.push(`- ${clip.platform}: ${clip.skillName ? `${clip.skillName} (${clip.skillId})` : clip.skillId}`);
+  } else if (skills.length) lines.push(`Skills used: ${skills.join(", ")}`);
   lines.push(
     "Write a short follow-up for the creator:",
-    "- reminder: one sentence on how this pack used the creator's learned style, at most 200 characters.",
+    "- reminder: one sentence on how this pack used the creator's learned style, at most 200 characters. Name a skill only for the clips listed with it above.",
     "- nextMove: what the creator should do next, at most 160 characters.",
   );
   return lines.join("\n");

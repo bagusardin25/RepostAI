@@ -624,7 +624,7 @@ const FOLLOW_UP_SYSTEM = "You are the RepostAI Director. You write short, plain 
 export function buildFollowUpRequest(input) {
   return {
     system: [textBlock(FOLLOW_UP_SYSTEM)],
-    messages: [{ role: "user", content: [textBlock(followUpTask({ title: input.title, platforms: input.platforms, skills: input.skills }))] }],
+    messages: [{ role: "user", content: [textBlock(followUpTask({ title: input.title, platforms: input.platforms, skills: input.skills, clips: input.clips }))] }],
     schema: loadClaudeSchema("follow-up"),
   };
 }
