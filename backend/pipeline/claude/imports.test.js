@@ -30,23 +30,37 @@ describe("module boundaries", () => {
     assert.deepEqual(importers, ["pipeline/claude/client.js", "pipeline/claude/fake.js"]);
   });
 
-  it("has no trace of the Minds client library in the backend or package.json", () => {
+  // The old agent platform is spelled in pieces so this file does not contain the word it checks for.
+  const OLD = ["min", "ds"].join("");
+  const OLD_PACKAGE = ["@animocabrands/", OLD, "-client-lib"].join("");
+
+  it("has no trace of the old agent platform package in the backend or package.json", () => {
     const hits = sourceFiles(backendDir)
       .filter((file) => !file.endsWith("imports.test.js"))
-      .filter((file) => fs.readFileSync(file, "utf8").includes("minds-client-lib"))
+      .filter((file) => fs.readFileSync(file, "utf8").includes(OLD_PACKAGE))
       .map(rel);
     assert.deepEqual(hits, []);
-    assert.equal(fs.readFileSync(path.join(repoDir, "package.json"), "utf8").includes("minds-client-lib"), false);
+    assert.equal(fs.readFileSync(path.join(repoDir, "package.json"), "utf8").includes(OLD_PACKAGE), false);
   });
 
-  it("keeps the Minds files deleted", () => {
-    for (const name of ["pipeline/mind-turns.js", "pipeline/mind-turns.test.js", "lib/mind-text.js", "pipeline/mind-text.test.js"]) {
+  it("keeps the old agent files, their route handler and the shim deleted", () => {
+    for (const name of [
+      "pipeline/mind-turns.js",
+      "pipeline/mind-turns.test.js",
+      "lib/mind-text.js",
+      "pipeline/mind-text.test.js",
+      "http/mind.js",
+      `pipeline/${OLD}.js`,
+    ]) {
       assert.equal(fs.existsSync(path.join(backendDir, name)), false, name);
     }
   });
 
-  it("keeps the Minds shim free of the package, the turn queue and the HTML unwrapper", () => {
-    const shim = fs.readFileSync(path.join(backendDir, "pipeline/minds.js"), "utf8");
-    assert.equal(/minds-client-lib|mind-turns|mind-text/.test(shim.replace(/\/\/.*$/gm, "")), false);
+  it("does not mention the old agent platform anywhere in the backend sources", () => {
+    const hits = sourceFiles(backendDir)
+      .filter((file) => !file.endsWith("imports.test.js"))
+      .filter((file) => fs.readFileSync(file, "utf8").toLowerCase().includes(OLD))
+      .map(rel);
+    assert.deepEqual(hits, []);
   });
 });

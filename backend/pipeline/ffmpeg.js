@@ -65,18 +65,47 @@ function systemFfmpeg() {
   }
 }
 
+/**
+ * The file FFMPEG_PATH names: as typed, or with ".exe" added on Windows (a path without the extension used to be
+ * ignored without a word). Returns null when the variable is empty or names no file.
+ */
+export function resolveEnvFfmpeg(value, { platform = process.platform, exists = fs.existsSync } = {}) {
+  const requested = String(value ?? "").trim().replace(/^"(.*)"$/, "$1");
+  if (!requested) return null;
+  if (exists(requested)) return requested;
+  if (platform === "win32" && !/\.exe$/i.test(requested) && exists(`${requested}.exe`)) return `${requested}.exe`;
+  return null;
+}
+
+let ffmpegSource = null;
+
+/** Which binary is in use and why; `/api/health` reports it so a wrong FFMPEG_PATH is visible. */
+export function ffmpegPathInfo() {
+  const path = ffmpegPath();
+  const requested = process.env.FFMPEG_PATH?.trim() || null;
+  return {
+    path,
+    source: ffmpegSource,
+    requested,
+    ignoredRequested: Boolean(requested) && ffmpegSource !== "env",
+  };
+}
+
 export function ffmpegPath() {
   if (resolved !== undefined) return resolved;
-  const fromEnv = process.env.FFMPEG_PATH;
-  if (fromEnv && fs.existsSync(fromEnv)) {
+  const fromEnv = resolveEnvFfmpeg(process.env.FFMPEG_PATH);
+  if (fromEnv) {
     resolved = fromEnv;
+    ffmpegSource = "env";
     return resolved;
   }
   if (ffmpegStatic && fs.existsSync(ffmpegStatic)) {
     resolved = ffmpegStatic;
+    ffmpegSource = "ffmpeg-static";
     return resolved;
   }
   resolved = systemFfmpeg();
+  ffmpegSource = resolved ? "system" : null;
   return resolved;
 }
 

@@ -282,15 +282,10 @@ async function main() {
       return found;
     });
 
-    // 2. writeDrafts: same system and source bytes, so it should read call 1's cache
+    // 2. writeDrafts. Its output schema differs from planPack's, and the schema is part of the cached prefix, so it
+    // cannot read planPack's cache (measured); the pack runs the two side by side. Cache reads show up on a second pack.
     const draftsRequest = tasks.buildWriteDraftsRequest(packInput);
     const drafts = await call("writeDrafts", () => draftsRequest, (data) => data, () => []);
-    const draftsRow = rows.find((row) => row.name === "writeDrafts");
-    if (draftsRow && draftsRow.cacheRead != null && !(draftsRow.cacheRead > 0)) {
-      draftsRow.semantic.push(
-        `WARN writeDrafts read nothing from the cache; system ${JSON.stringify(packRequest.system).length} / ${JSON.stringify(draftsRequest.system).length} bytes, source block ${JSON.stringify(packRequest.messages[0].content[0]).length} / ${JSON.stringify(draftsRequest.messages[0].content[0]).length} bytes`,
-      );
-    }
     void drafts;
 
     // 3. planEdits for the TikTok clip of call 1 (or of the rule-based plan when call 1 did not run)

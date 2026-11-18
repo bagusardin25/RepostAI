@@ -256,17 +256,32 @@ describe("planPack", () => {
 });
 
 describe("writeDrafts", () => {
-  it("shares the first two cacheable blocks with planPack byte for byte", async () => {
+  it("keeps each task's cacheable prefix byte-stable across calls", async () => {
+    // The output schema is part of the cached prefix, so planPack and writeDrafts never share a cache entry
+    // (measured, see the baton log). What matters is that the same task sends the same bytes every time.
     const fake = createFakeClaude({ planPack: () => PACK_PLAN, writeDrafts: () => DRAFTS });
     setClaudeClientForTests(fake);
     await tasks.planPack({ ...PACK_INPUT, frames: [frame("f", 5)] });
+    await tasks.planPack({ ...PACK_INPUT, frames: [frame("f", 5)], title: PACK_INPUT.title });
     await tasks.writeDrafts(PACK_INPUT);
-    const [pack, drafts] = fake.calls;
-    assert.equal(JSON.stringify(pack.system), JSON.stringify(drafts.system));
-    assert.equal(JSON.stringify(pack.messages[0].content[0]), JSON.stringify(drafts.messages[0].content[0]));
-    assert.deepEqual(cacheMarks(drafts), ["system[0]", "messages[0][0]"]);
-    assert.equal(pack.output_config.effort, drafts.output_config.effort);
-    assert.equal(drafts.output_config.format.schema.title, "Drafts");
+    await tasks.writeDrafts(PACK_INPUT);
+    const [pack1, pack2, drafts1, drafts2] = fake.calls;
+    assert.equal(JSON.stringify(pack1.system), JSON.stringify(pack2.system));
+    assert.equal(JSON.stringify(pack1.messages[0].content[0]), JSON.stringify(pack2.messages[0].content[0]));
+    assert.equal(JSON.stringify(drafts1.system), JSON.stringify(drafts2.system));
+    assert.equal(JSON.stringify(drafts1.messages[0].content[0]), JSON.stringify(drafts2.messages[0].content[0]));
+    assert.deepEqual(cacheMarks(drafts1), ["system[0]", "messages[0][0]"]);
+    assert.equal(pack1.output_config.effort, drafts1.output_config.effort);
+    assert.equal(drafts1.output_config.format.schema.title, "Drafts");
+  });
+
+  it("can run together with planPack: neither task needs the other's answer", async () => {
+    const fake = createFakeClaude({ planPack: () => PACK_PLAN, writeDrafts: () => DRAFTS });
+    setClaudeClientForTests(fake);
+    const [pack, drafts] = await Promise.all([tasks.planPack(PACK_INPUT), tasks.writeDrafts(PACK_INPUT)]);
+    assert.equal(pack.planner, "claude");
+    assert.equal(drafts.planner, "claude");
+    assert.equal(fake.calls.length, 2);
   });
 
   it("keeps the effort equal to planPack's when the env changes it", async () => {

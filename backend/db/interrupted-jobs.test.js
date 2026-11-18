@@ -7,7 +7,7 @@ import path from "node:path";
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "repostai-db-"));
 process.env.DATA_DIR = dataDir;
 delete process.env.DATABASE_URL;
-delete process.env.MINDS_BUILDER_API_KEY;
+delete process.env.ANTHROPIC_API_KEY;
 
 const { createJob, deleteJob, failInterruptedJobs, getJob, getDb, listClipsForJob, updateJob } =
   await import("./client.js");
@@ -25,21 +25,22 @@ after(async () => {
 
 describe("failInterruptedJobs", () => {
   it("fails only jobs that were still in progress", async () => {
-    const states = ["queued", "fetching_source", "analyzing", "clipping", "ready", "failed"];
+    const states = ["queued", "fetching_source", "analyzing", "editing", "rendering", "checking", "clipping", "storyboard_review", "ready", "failed"];
     for (const status of states) {
       await createJob({ id: status, sourceType: "fixture", sourceTitle: status, transcript: "x" });
       await updateJob(status, { status });
     }
 
     const count = await failInterruptedJobs("Processing was interrupted. Retry this pack.");
-    assert.equal(count, 4);
+    assert.equal(count, 7);
 
-    for (const status of ["queued", "fetching_source", "analyzing", "clipping"]) {
+    for (const status of ["queued", "fetching_source", "analyzing", "editing", "rendering", "checking", "clipping"]) {
       const job = await getJob(status);
       assert.equal(job.status, "failed");
       assert.equal(job.error, "Processing was interrupted. Retry this pack.");
     }
     assert.equal((await getJob("ready")).status, "ready");
+    assert.equal((await getJob("storyboard_review")).status, "storyboard_review", "its EDLs are stored, so it resumes");
     assert.equal((await getJob("failed")).error, null);
   });
 });

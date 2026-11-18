@@ -143,7 +143,7 @@ export function startWatchLoop() {
 async function fetchChannelFeed(channelId) {
   const url = `https://www.youtube.com/feeds/videos.xml?channel_id=${encodeURIComponent(channelId)}`;
   const response = await fetch(url, {
-    headers: { "user-agent": "RepostAI/0.1 (Creative Minds Jam)" },
+    headers: { "user-agent": "RepostAI/0.1" },
   });
   if (!response.ok) throw new Error(`YouTube channel feed returned ${response.status}`);
   return response.text();

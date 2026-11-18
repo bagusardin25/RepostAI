@@ -77,12 +77,24 @@ export async function videoKitVerify(videoPath, { width = 1080, height = 1920, f
   return parseKitVerify(stdout, stderr);
 }
 
-/** Cut times the kit should expect: every segment boundary, punch zoom edge, non-cut transition and the hook end. */
+/**
+ * Change times the kit should expect: every segment boundary, punch zoom edge, non-cut transition and the hook end,
+ * plus every caption event (a cue appearing or leaving, a word being highlighted). The kit reads each `--cuts`
+ * time as an expected jump, so burned subtitles are no longer reported as jumps. The built-in checks stay the
+ * source of truth; this only keeps the kit's own report quiet about changes the edit made on purpose.
+ */
 export function expectedCuts(edl) {
   const cuts = [];
   for (const seg of edl.segments.slice(0, -1)) cuts.push(seg.outEnd);
   for (const zoom of edl.zooms) cuts.push(zoom.start, zoom.end);
   for (const t of edl.transitions) cuts.push(t.at - t.durationSec / 2, t.at, t.at + t.durationSec / 2);
   if (edl.hook.enabled) cuts.push(edl.hook.end);
-  return cuts.filter((t) => t > 0 && t < edl.durationSec).map((t) => Math.round(t * 100) / 100);
+  if (edl.subtitles?.enabled) {
+    for (const cue of edl.subtitles.cues ?? []) {
+      cuts.push(cue.start, cue.end);
+      for (const word of cue.words ?? []) cuts.push(word.start);
+    }
+  }
+  // A zoom that ends with the clip eases out on its last frame, so the end itself counts as an expected change.
+  return cuts.filter((t) => t > 0 && t <= edl.durationSec).map((t) => Math.round(t * 100) / 100);
 }

@@ -2,13 +2,13 @@
 
 **One source. Three vertical cuts. Four text drafts. You review. Nothing publishes.**
 
-RepostAI turns a YouTube video into a **content pack**: TikTok, Reels, and X clips plus a script, carousel, thread, and LinkedIn draft. A persistent [Minds](https://hellominds.ai) agent picks the moments. You approve, rewrite, or skip. Those decisions steer the next pack.
+RepostAI turns a YouTube video into a **content pack**: three automatically edited 9:16 clips (TikTok, Reels, X) plus a script, carousel, thread, and LinkedIn draft. The **Director**, powered by [Claude](https://www.anthropic.com/claude), looks at the transcript and sampled frames, picks the moments and chooses an **edit style** (a skill) per clip. The editor then cuts dead air, reframes on the speaker, adds punch-in zooms, burns animated captions and a title card, grades the picture and finishes the sound. You approve, rewrite, re-edit, or skip. Those decisions steer the next pack.
 
 **Live app:** [repostai-nine.vercel.app](https://repostai-nine.vercel.app) · **Demo:** [3-minute video](https://youtu.be/BPagZq-LnMM) · **Tested on every pull request** by [TestSprite](https://www.testsprite.com), which has found [26 bugs so far](#every-bug-testsprite-found). See [How it's tested](#how-its-tested).
 
 Built for [Creative Minds Jam #1](https://creativemindsjam.com/), track **Content Repurposing Across Platforms**. Extended for [TestSprite Hackathon Season 4](https://www.testsprite.com/hackathon-s4).
 
-> Built with [Minds by Animoca Brands](https://hellominds.ai).
+> The first version of the Director ran on the Minds platform by Animoca Brands. It now runs on the Claude API and a local memory (SQLite), so nothing depends on a third-party agent platform. Packs made by that version are labeled "Mind (earlier version)".
 
 <p align="center">
   <img src="docs/screenshots/landing.png" alt="RepostAI landing: one source, three vertical cuts, four text drafts" width="920" />
@@ -54,7 +54,7 @@ Pick a source  →  Wait  →  Review what is left  →  Take the pack
 3. **Review** — sticky bar shows `ready / need review`. Edited clips count as **Ready**. Each clip plays in a phone-shaped 9:16 frame with its hook on screen, and **Safe zones** shades where TikTok, Reels, or X draws its own buttons and text. On a selected clip, **J** / **K** move, **A** approves, **R** rejects, **C** copies the post.
 4. **Take** — **Copy pack** copies ready clips (hook, caption, tags, and the timed transcript) plus all four drafts. Download each MP4 and its `.srt` separately.
 
-Optional: **Style** (`/voice`) is keep/stop rules from those reviews. **Mind** (`/mind`) is the agent status. You do not need either page to finish a pack.
+Optional: **Style** (`/voice`) is keep/stop rules from those reviews. **Director** (`/director`) is the status, memory and conversation of the Claude Director. **Skills** (`/skills`) lists the edit styles. You do not need any of these pages to finish a pack.
 
 **Start** on the desk — one box takes everything. Paste a YouTube link (anywhere on the page works) to see its title and thumbnail, drag a video in and the box grows into a drop zone, or run the sample.
 
@@ -76,32 +76,32 @@ Optional: **Style** (`/voice`) is keep/stop rules from those reviews. **Mind** (
 
 ---
 
-## Why the Mind matters
+## Why the Director matters
 
-Fallback recipes exist if the agent is offline. The pack then says **Alternative processing** and explains how its clips were picked, never Mind. On the happy path the Mind is the product: one conversation, memory, and a follow-up after every ready pack.
+Without an Anthropic key everything still works: moments are picked by rule and the default skill edits the clips. The pack then says **Alternative processing** and explains how its clips were picked. On the happy path the Director is the product: it plans the pack with vision, picks a skill per clip, plans each edit (which fillers to cut, where to punch in, which words to emphasize), keeps a local memory that your reviews and re-edits rewrite, and writes a follow-up after every ready pack.
 
 ### Prove persistence (pack 1 → pack 2)
 
 1. Open [`/desk`](http://localhost:3000/desk), click **Run the sample** or paste a **public YouTube URL with captions**.
 2. Reject one clip with a note (for example `skip cold intros`) and/or save a shorter caption.
-3. Open **Style** — keep/stop rules. Open **Mind** → Conversation if you want the transcript.
+3. Open **Style** — keep/stop rules. Open **Director** for the style memory the Director wrote from them, and the conversation.
 4. Run a second pack.
 5. Compare (`/jobs/compare?a=<first>&b=<second>`) for hook / caption / window diffs.
 
-Tenets live in every propose prompt. Mirror them in the Mind's **Soul** at [hellominds.ai/profile](https://hellominds.ai/profile). On `/mind`, open **Rules and setup** to copy or send them. Link Telegram on the same profile if you want native chat with the same memory.
+The tenets live in every Director prompt (`backend/lib/tenets.js`). The Director page shows them read-only.
 
 ### Voice loop
 
 ```
-Pack N: Mind proposes clips
+Pack N: the Director proposes clips and edits
         │
         ▼
 You reject TikTok: "skip cold intros"
 You rewrite an Instagram caption shorter
-You approve X
+You re-edit X with another skill
         │
         ▼
-Next pack injects those notes before the Mind proposes again
+Next pack injects those notes (and the style memory distilled from them) before the Director plans again
 ```
 
 <p align="center">
@@ -109,7 +109,7 @@ Next pack injects those notes before the Mind proposes again
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/mind.png" alt="Mind — connected agent with conversation memory" width="920" />
+  <img src="docs/screenshots/mind.png" alt="The earlier agent page (replaced by the Director page)" width="920" />
 </p>
 
 ### Tenets
@@ -132,7 +132,7 @@ Write a change  →  open a PR  →  Vercel builds a preview  →  TestSprite ru
       └────────  fix the root cause  ←  read the failure on the PR  ←─────┘
 ```
 
-- **Trigger:** the TestSprite GitHub App fires on the Vercel **Preview** deployment of each PR and tests `https://repostai-git-{branch-slug}-bagusardinp-3679s-projects.vercel.app`. Previews call the production API, so a run exercises the real pipeline, the Mind included.
+- **Trigger:** the TestSprite GitHub App fires on the Vercel **Preview** deployment of each PR and tests `https://repostai-git-{branch-slug}-bagusardinp-3679s-projects.vercel.app`. Previews call the production API, so a run exercises the real pipeline, the Director included.
 - **Results:** a TestSprite comment on the PR (per-test video, steps, error, cause, and fix) and a `TestSprite V3` commit status.
 - **CI:** GitHub Actions runs `pnpm lint`, `pnpm test`, and `pnpm build` on every pull request ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
 - **Merge gate:** a ruleset on `main` requires a pull request, a passing `TestSprite V3` status, and a passing CI job, with no bypass. TestSprite reports failures as a failing status, so a failed test holds the merge. The one exception is a docs-only commit: the README update that added the demo links and the full bug list was pushed straight to `main`, outside the gate.
@@ -326,29 +326,34 @@ Starts two processes:
 │                      │  rewrite │                      │
 │  Landing (/)         │          │  HTTP handlers       │
 │  Desk (/desk)        │          │  Pipeline:           │
-│  Content pack        │          │   YouTube → Mind →   │
-│  Style / Mind        │          │   ffmpeg → clips     │
+│  Content pack        │          │   YouTube → Director │
+│  Style / Director    │          │   → edit → render    │
+│  Skills              │          │                      │
 └──────────────────────┘          └──────────────────────┘
                                           │
                                           ▼
                                   ┌──────────────────┐
-                                  │  Minds Platform  │
-                                  │  Memory ◄── reviews
+                                  │  Claude API      │
+                                  │  (optional)      │
                                   └──────────────────┘
+                                  Memory in SQLite ◄── reviews, re-edits
 ```
 
 ```
-Source ──► captions / transcript
+Source ──► captions / transcript + probe + overview frames
               │
               ▼
-        Minds Agent  ◄── style from prior reviews
-        (local fallback if the Mind is offline)
+        Director (Claude, structured outputs, vision)  ◄── style memory from prior reviews
+        (rule-based planner if there is no key)
+              │   moments · copy · a skill per clip · four drafts
+              ▼
+        per clip: audio analysis → word timings → segments → edit plan → EDL (one timeline JSON)
               │
               ▼
-        ffmpeg cuts 9:16 files
+        ffmpeg render: jump cuts · reframe · zooms · burned captions + title · grade · sound mix
               │
               ▼
-        Ready for review → Copy pack / download MP4s
+        checks (built-in, + video-kit when configured) → storyboard → Ready for review
 ```
 
 ---
@@ -376,14 +381,33 @@ Copy `.env.example` to `.env.local` at the project root:
 FRONTEND_PORT=3000
 BACKEND_PORT=4000
 
-MINDS_BUILDER_API_KEY=your_key_here
-MINDS_MIND_ID=your_mind_id
-MINDS_CONVERSATION_ALIAS=main
+ANTHROPIC_API_KEY=your_key_here
 ```
 
-Get a key from the [Minds Builder Console](https://build.hellominds.ai/console).
+Get a key from the [Anthropic Console](https://console.anthropic.com/). Without a key the editor still runs the whole pipeline on the demo sample and on any video: moments are picked by rule and the default skill edits every clip, and the pack is labeled **Alternative processing**.
 
-Without a Minds key the cutter still runs on the demo sample, but jobs are labeled **Alt process**. The real loop needs a Builder key and Mind id.
+All settings (everything but the key is optional):
+
+| Variable | Default | What it does |
+|---|---|---|
+| `ANTHROPIC_API_KEY` (or `ANTHROPIC_AUTH_TOKEN`) | unset | Turns the Claude Director on. `CLAUDE_ENABLED=true` uses an `ant` profile when no key is in the environment. |
+| `CLAUDE_MODEL` | `claude-opus-5-5` | Model for every Director task. |
+| `CLAUDE_FALLBACKS` | `on` | Server-side refusal fallback; `off` turns it off. |
+| `CLAUDE_MAX_PARALLEL` | `3` | Claude calls in flight at once. |
+| `CLAUDE_TRANSCRIPT_MAX_CHARS` | `400000` | Longer transcripts are cut at a line, and the pack says so. |
+| `CLAUDE_EFFORT_PLAN` / `_EDIT` / `_DISTILL` / `_FOLLOWUP` / `_CHAT` | `high` / `high` / `medium` / `low` / `medium` | Effort per task (the drafts use the plan's). |
+| `CLAUDE_SANDBOX` | `on` | `off` stops preview-deployment packs from calling Claude. The demo sample reuses saved answers either way. |
+| `DEFAULT_SKILL_ID` | `clean-default` | The skill used when none is chosen and Claude is off. |
+| `SKILLS_DIR` | `<data>/skills` | Your own skills (a folder per skill). A skill with a built-in's id overrides it. |
+| `SOUNDS_DIR` | `<data>/sounds` | Your licensed sound library (`sounds.json` in video-kit's format). |
+| `VIDEO_KIT_DIR` | unset | Folder of the video-kit. When set, its `check` and `verify` run on every clip and its licensed sounds are available. |
+| `RENDER_TMP_DIR` | `<data>/tmp` | Where renders and planning steps work; always emptied afterwards. |
+| `STORYBOARD_APPROVAL` | `false` | `true` stops each pack after the edit plan, shows a storyboard per clip and waits for **Render final videos**. |
+| `FFMPEG_PATH` | bundled ffmpeg | Use another ffmpeg (a path without `.exe` works on Windows). `/api/health` says when it was ignored. |
+| `FFMPEG_THREADS`, `FFMPEG_MAX_PARALLEL` | `2`, `2` | Threads per ffmpeg run and runs at once. |
+| `DATA_DIR`, `DATABASE_URL`, ports, origins | as before | Unchanged. |
+
+The editor needs an ffmpeg with the `ass` (libass) filter. The bundled `ffmpeg-static` has it; in Docker the image installs Debian's ffmpeg plus `fonts-liberation2` and `fonts-dejavu-core` so captions have fonts.
 
 ### Run
 
@@ -397,7 +421,8 @@ pnpm dev
 | [http://localhost:3000/desk](http://localhost:3000/desk) | Start a content pack |
 | [http://localhost:3000/jobs/…](http://localhost:3000/desk) | Review and copy |
 | [http://localhost:3000/voice](http://localhost:3000/voice) | Style (keep / stop) |
-| [http://localhost:3000/mind](http://localhost:3000/mind) | Mind status |
+| [http://localhost:3000/director](http://localhost:3000/director) | Director status, memory, conversation |
+| [http://localhost:3000/skills](http://localhost:3000/skills) | Edit styles |
 | [http://localhost:3000/jobs/compare](http://localhost:3000/jobs/compare) | Compare two packs |
 
 YouTube jobs need **captions**. Upload-only has no speech-to-text, so after you drop a file the desk asks for that video's captioned YouTube link.
@@ -429,7 +454,7 @@ YouTube link, an uploaded video plus its YouTube link (for the captions), or the
 
 ### Content pack (`/jobs/[id]`)
 
-Sticky review bar (`ready / need review`, Review next, Approve all remaining, Copy pack) with keyboard review: **J** / **K** move, **A** approves, **R** rejects, **C** copies the post. View presets: All platforms, Video-first, Copy-first (display only — all three clips are still produced). Each clip card has a phone-shaped 9:16 preview with the hook on screen for its first 3 seconds, a **Safe zones** overlay for the platform's own UI, the clip's transcript with **Copy transcript** and **Download .srt**, and an MP4 download. **Why these moments** says whether the Mind or alternative processing picked them; the source transcript sits below.
+Sticky review bar (`ready / need review`, Review next, Approve all remaining, Copy pack) with keyboard review: **J** / **K** move, **A** approves, **R** rejects, **C** copies the post. View presets: All platforms, Video-first, Copy-first (display only — all three clips are still produced). Each clip card has a phone-shaped 9:16 preview with the hook on screen for its first 3 seconds, a **Safe zones** overlay for the platform's own UI, the clip's transcript with **Copy transcript** and **Download .srt**, and an MP4 download. **Why these moments** says whether the Director or alternative processing picked them; the source transcript sits below.
 
 Edited and approved clips are **Ready**. Needs-review clips are not copied without a warning.
 
@@ -441,9 +466,13 @@ Earlier pack left, later pack right. Hook / caption / window diffs.
 
 Keep doing / stop doing from desk reviews. History, score, and JSON export are behind details.
 
-### Mind (`/mind`)
+### Director (`/director`)
 
-Connected / offline card. Conversation, rules, Telegram, and skills are behind details.
+Status (configured, model, last error), the tenets, the style memory the Director wrote from your reviews (rules you can delete or add), the conversation, and the recent Claude calls with their token use.
+
+### Skills (`/skills`)
+
+The edit styles. Each skill is a folder: `SKILL.md` (when to use it, in plain words for Claude and for you) and `preset.json` (the machine-readable edit: cut pacing, reframing, zooms, transitions, caption look and effect, title card, grade, sound). Built-ins live in `backend/skills/`; yours in `SKILLS_DIR`, and a skill with the same id replaces the built-in one.
 
 ---
 
@@ -453,19 +482,25 @@ Backend on `:4000`. The frontend proxies `/api/*`.
 
 | Method | Path | Description |
 |---|---|---|
-| `GET` | `/api/health` | db, ffmpeg, minds |
+| `GET` | `/api/health` | db, ffmpeg (version, filters, missing), Claude, video-kit, skills. Never calls the Claude API. |
 | `GET` | `/api/jobs` | List packs with clip counts |
-| `POST` | `/api/jobs` | Create (JSON or multipart with video) |
-| `GET` | `/api/jobs/:id` | Detail, clips, drafts, lineage |
+| `POST` | `/api/jobs` | Create (JSON or multipart with video); optional `skillId` fixes the edit style |
+| `GET` | `/api/jobs/:id` | Detail, clips (skill, edit summary, checks, assets), drafts, lineage |
 | `GET` | `/api/jobs/compare?a=&b=` | Side-by-side |
-| `POST` | `/api/jobs/:id` | Retry a failed pack |
+| `POST` | `/api/jobs/:id` | Retry a failed pack (resumes: only unfinished clips are redone) |
+| `POST` | `/api/jobs/:id/render` | Approve the storyboards and render (`STORYBOARD_APPROVAL=true`) |
 | `POST` | `/api/clips/:id/review` | `{ action, caption?, hook?, note? }` |
+| `POST` | `/api/clips/:id/re-edit` | `{ skillId?, tweaks?, hook?, instructions?, replan? }` → a new render revision |
+| `GET` | `/api/clips/:id/edl` | The timeline the clip was rendered from, and its summary |
+| `GET` / `POST` / `DELETE` | `/api/skills`, `/api/skills/:id` | List, read, save and delete skills |
+| `GET` | `/api/sounds` | Sounds an edit may use, with licences |
+| `GET` | `/api/director` | Director status, tenets, memory, 24 h usage |
+| `GET` | `/api/director/history`, `/memory`, `/calls` | Conversation, style memory with versions, recent Claude calls |
+| `POST` | `/api/director/messages` | `{ text }` → `202`; the reply appears in the history |
+| `POST` / `DELETE` | `/api/director/rules`, `/api/director/rules/:id` | Add or remove a style rule |
 | `GET` | `/api/voice` | Style memory + review history |
-| `GET` | `/api/mind` | Mind profile, circle, skills |
-| `GET` | `/api/mind/history` | Conversation transcript |
-| `POST` | `/api/mind/tenets` | Seed standing rules |
 | `GET` | `/api/watch` | Channel watch config |
-| `GET` | `/api/media/:kind/:file` | Source / clip MP4s (supports Range) |
+| `GET` | `/api/media/:kind/:file` | Source / clip files: `.mp4` (supports Range), `.srt`, `.ass`, `.jpg`, `.json`, `.md` |
 
 ### Create a pack
 
@@ -481,7 +516,11 @@ curl -X POST http://localhost:4000/api/jobs \
 
 `202` with `{ job }`. Work continues in the background.
 
-Status: `queued → fetching_source → analyzing → clipping → ready | failed`
+Status: `queued → fetching_source → analyzing → editing → rendering → checking → ready | failed` (plus `storyboard_review` when `STORYBOARD_APPROVAL=true`; `clipping` only appears on packs made by the earlier version).
+
+### What a clip is made of
+
+Each ready clip has, in `data/clips/` (served by `/api/media/clips/<file>`): `<clipId>.v<rev>.mp4`, `.srt` (output-time captions), `.ass` (the animated captions), `.storyboard.jpg` (one tile per segment), `.checks.json`, and `.credits.md` when a licensed sound was used. A re-edit writes the next revision and deletes the old one after the new one exists. The timeline (`GET /api/clips/:id/edl`) is the single source all of them are made from; the built-in checks (size, fps, length, frame count, black frames, freezes, silences, loudness, true peak, caption fit) and, when `VIDEO_KIT_DIR` is set, the video-kit's `check` and `verify` run on every render.
 
 ### Review a clip
 
@@ -491,7 +530,25 @@ curl -X POST http://localhost:4000/api/clips/{id}/review \
   -d '{"action": "edit", "caption": "New caption", "hook": "New hook", "note": "shorter please"}'
 ```
 
-Actions: `approve`, `reject`, `edit`. Each review is stored and sent to the Mind for the next pack.
+Actions: `approve`, `reject`, `edit`. Each review is stored; when every clip of a pack has been reviewed, the Director distills them into its style memory for the next pack.
+
+### Re-edit a clip
+
+```bash
+curl -X POST http://localhost:4000/api/clips/{id}/re-edit \
+  -H "Content-Type: application/json" \
+  -d '{"skillId": "hype-reel", "hook": "Stop copy-pasting", "instructions": "punchier"}'
+```
+
+`202 { clip }` with `renderStatus: "rendering"`; the previous revision stays playable until the new one exists. `instructions` need a Claude key; the other fields do not. A re-edit sends the clip back to review.
+
+### Live check of the Claude calls
+
+```bash
+ANTHROPIC_API_KEY=... node backend/scripts/live-claude-smoke.mjs --live
+```
+
+Makes four real calls (pack plan, drafts, edit plan, follow-up) with three frames of the demo video in a throw-away data folder, validates every reply against its JSON Schema and prints a table of model, stop reason, tokens (including cache reads and writes) and time. `--dry` builds the requests without a network call; without `--live` it refuses to run because it spends credit. The key is never printed or stored.
 
 ---
 
@@ -501,9 +558,9 @@ Actions: `approve`, `reject`, `edit`. Each review is stored and sent to the Mind
 |---|---|
 | Frontend | Next.js 15 (App Router), TypeScript, Tailwind CSS v4 |
 | Backend | Node.js (`http.createServer`), JavaScript |
-| Agent | [Minds](https://hellominds.ai) via `@animocabrands/minds-client-lib` |
+| Director | [Claude](https://www.anthropic.com/claude) via `@anthropic-ai/sdk` (structured outputs, vision, prompt caching), local memory in SQLite |
 | Database | SQLite via `@libsql/client` (file locally, Railway volume in production) |
-| Video | `ffmpeg-static` (9:16) |
+| Video | ffmpeg (`ffmpeg-static`, or yours): filter graph + libass for 9:16 edits, captions, grades and sound |
 | YouTube | `youtubei.js` (meta, captions, download) |
 | Package manager | pnpm |
 
@@ -516,11 +573,13 @@ RepostAI/
 ├── backend/               # API (:4000)
 │   ├── server.js
 │   ├── http/              # Route handlers
-│   ├── pipeline/          # YouTube, Minds, ffmpeg, recipes, voice
+│   ├── pipeline/          # YouTube, claude/ (Director), skills/ (registry), edit/ (EDL, render, checks), process, re-edit
+│   ├── skills/            # Built-in edit styles: a folder per skill (SKILL.md + preset.json)
+│   ├── schemas/           # JSON Schemas: skill preset, EDL, checks, Claude outputs
 │   ├── db/                # SQLite
 │   └── lib/
 ├── frontend/              # UI (:3000)
-│   ├── app/               # /, /desk, /jobs/[id], /jobs/compare, /voice, /mind
+│   ├── app/               # /, /desk, /jobs/[id], /jobs/compare, /voice, /director, /skills
 │   ├── components/
 │   ├── lib/               # API client, content-pack copy helpers
 │   └── styles/
@@ -562,9 +621,7 @@ Do not set `DATABASE_URL` to a Postgres URL — the client is `@libsql/client`.
 
 ```env
 FRONTEND_ORIGIN=https://your-app.vercel.app
-MINDS_BUILDER_API_KEY=...
-MINDS_MIND_ID=...
-MINDS_CONVERSATION_ALIAS=main
+ANTHROPIC_API_KEY=...
 ```
 
 `PORT` and `RAILWAY_VOLUME_MOUNT_PATH` are injected. Keep **one replica**.

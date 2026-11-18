@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 
 // Replaces mind-turns.js: the same guarantees (HIGH before LOW, a stuck pack stops waiting, identical
-// requests share one call, demo answers are saved) without the Minds conversation parts.
+// requests share one call, demo answers are saved) without the old agent platform conversation parts.
 
 export const HIGH = 0;
 export const LOW = 1;

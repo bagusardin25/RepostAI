@@ -1,10 +1,10 @@
 import fs from "node:fs";
-import { deleteJob as dbDeleteJob, getJob, listClipsForJob, listJobs } from "../db/client.js";
+import { deleteJob as dbDeleteJob, getJob, listClipsForJob, listJobs, updateJob } from "../db/client.js";
 import { artifactsHaveContent, fallbackArtifacts } from "../pipeline/artifacts.js";
 import { comparePlatformClips, snapshotVoice, voiceHasHistory } from "../pipeline/lineage.js";
-import { processJob } from "../pipeline/process.js";
+import { continueAfterStoryboard, processJob } from "../pipeline/process.js";
 import { loadVoiceMemory } from "../pipeline/voice.js";
-import { publicClip, publicJobDetail } from "./serialize.js";
+import { publicClip, publicJobDetail, skillNameMap } from "./serialize.js";
 import { defer, json } from "../lib/http.js";
 
 
@@ -12,6 +12,7 @@ export async function GET(_request, params) {
   const job = await getJob(params.id);
   if (!job) return json({ error: "Job not found" }, 404);
   const clips = await listClipsForJob(params.id);
+  const skillNames = await skillNameMap();
   const artifacts = artifactsHaveContent(job.artifacts)
     ? job.artifacts
     : job.transcript
@@ -50,7 +51,7 @@ export async function GET(_request, params) {
 
   return json({
     job: publicJobDetail(job),
-    clips: clips.map(publicClip),
+    clips: clips.map((clip) => publicClip(clip, { skillNames })),
     artifacts,
     followup,
     voiceApplied,
@@ -59,9 +60,24 @@ export async function GET(_request, params) {
   });
 }
 
-export async function POST(_request, params) {
+export async function POST(request, params) {
   const job = await getJob(params.id);
   if (!job) return json({ error: "Job not found" }, 404);
+
+  // POST /api/jobs/:id/render: the creator approved the storyboards; rendering, checking and ready follow.
+  if (new URL(request.url).pathname.replace(/\/$/, "").endsWith("/render")) {
+    if (job.status !== "storyboard_review") return json({ error: "This pack is not waiting for storyboard approval." }, 409);
+    // The pack leaves the waiting state at once, so a second click cannot start a second render.
+    await updateJob(params.id, { status: "rendering" });
+    defer(async () => {
+      await continueAfterStoryboard(params.id);
+    });
+    return json({ ok: true }, 202);
+  }
+
+  if (job.status === "storyboard_review") {
+    return json({ error: "This pack is waiting for storyboard approval. Render it instead of retrying." }, 409);
+  }
 
   defer(async () => {
     await processJob(params.id);

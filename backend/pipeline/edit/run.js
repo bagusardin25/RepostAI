@@ -34,7 +34,8 @@ export function graphFlag(caps, file) {
 export async function runFfmpegIn(cwd, args, { timeoutMs = 120_000, allowFail = false, plain = false } = {}) {
   const full = plain ? args : [...baseArgs(), ...args];
   try {
-    const { stdout, stderr } = await runFfmpeg(full, timeoutMs, { cwd: cwd ?? undefined });
+    // child_process wants a whole number of milliseconds (a clip length like 12.4 s gave 210933.6)
+    const { stdout, stderr } = await runFfmpeg(full, Math.ceil(timeoutMs), { cwd: cwd ?? undefined });
     return { stdout: String(stdout ?? ""), stderr: String(stderr ?? ""), code: 0 };
   } catch (error) {
     const stderr = String(error?.stderr ?? "");

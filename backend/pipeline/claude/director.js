@@ -136,7 +136,10 @@ export async function directorPlanPack(input) {
   return tasks.planPack(request);
 }
 
-/** Writes the four drafts. Call after directorPlanPack resolved, with the same inputs, so the cached prefix is read. */
+/**
+ * Writes the four drafts. Runs beside directorPlanPack, not after it: each task has its own output schema and therefore
+ * its own cache entry, so neither can read what the other wrote.
+ */
 export async function directorWriteDrafts(input) {
   const sandbox = Boolean(input.sandbox);
   const memories = await loadMemories(input);

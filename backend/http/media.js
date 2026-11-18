@@ -3,6 +3,23 @@ import { Readable } from "node:stream";
 import { clipsDir, safeJoin, sourcesDir, uploadsDir } from "../lib/paths.js";
 import { corsHeaders, json } from "../lib/http.js";
 
+// Content type by extension (spec H.2). Text files carry their charset so the browser shows them as UTF-8.
+const CONTENT_TYPES = {
+  ".mp4": "video/mp4",
+  ".srt": "application/x-subrip; charset=utf-8",
+  ".ass": "text/plain; charset=utf-8",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".json": "application/json",
+  ".md": "text/markdown; charset=utf-8",
+};
+
+export function contentTypeFor(filename) {
+  const dot = String(filename).lastIndexOf(".");
+  const extension = dot >= 0 ? String(filename).slice(dot).toLowerCase() : "";
+  return CONTENT_TYPES[extension] ?? "video/mp4";
+}
+
 const KINDS = {
   clips: clipsDir,
   sources: sourcesDir,
@@ -55,7 +72,7 @@ export async function GET(request, params) {
       status: 206,
       headers: {
         ...corsHeaders(),
-        "Content-Type": "video/mp4",
+        "Content-Type": contentTypeFor(params.filename),
         "Accept-Ranges": "bytes",
         "Content-Range": `bytes ${start}-${end}/${stat.size}`,
         "Content-Length": String(end - start + 1),
@@ -69,7 +86,7 @@ export async function GET(request, params) {
   return new Response(Readable.toWeb(stream), {
     headers: {
       ...corsHeaders(),
-      "Content-Type": "video/mp4",
+      "Content-Type": contentTypeFor(params.filename),
       "Accept-Ranges": "bytes",
       "Content-Length": String(stat.size),
       "Cache-Control": "private, max-age=3600",

@@ -3,8 +3,8 @@ import { getClip, getJob, insertVoiceEdit, listClipsForJob, updateClipReview } f
 import { defer, json } from "../lib/http.js";
 import { captionOverLimit } from "../lib/caption-limit.js";
 import { REVIEW_ACTIONS } from "../lib/constants.js";
-import { rememberCreatorDecision, rememberReviewSession } from "../pipeline/minds.js";
-import { publicClip } from "./serialize.js";
+import { maybeDistill, recordReview } from "../pipeline/claude/director.js";
+import { publicClip, skillNameMap } from "./serialize.js";
 
 export async function POST(request, params) {
   const clip = await getClip(params.id);
@@ -53,25 +53,22 @@ export async function POST(request, params) {
 
   defer(async () => {
     const job = await getJob(clip.jobId);
-    // Reviews on sandbox packs (pull request previews) are test runs, not the creator's taste.
-    if (job?.sandbox) return;
-    const title = job?.sourceTitle ?? "source video";
-    await rememberCreatorDecision({
-      title,
-      platform: clip.platform,
+    if (!job) return;
+    // Sandbox packs (pull request previews) are test runs: their reviews are recorded apart and never taught.
+    await recordReview({
+      job,
+      clip,
       action,
-      originalCaption: clip.caption,
-      originalHook: clip.hook,
-      editedCaption: action === "edit" ? editedCaption : null,
-      editedHook: action === "edit" ? editedHook : null,
-      note,
+      before: { hook: clip.hook, caption: clip.caption },
+      after: action === "edit" ? { hook: editedHook, caption: editedCaption } : null,
+      notes: note,
     });
-
+    if (job.sandbox) return;
     const clips = await listClipsForJob(clip.jobId);
     if (clips.some((item) => item.status === "needs_review")) return;
-    await rememberReviewSession({ title, clips });
+    await maybeDistill({ jobId: clip.jobId, sandbox: false });
   });
 
   const updated = await getClip(params.id);
-  return json({ clip: updated ? publicClip(updated) : null });
+  return json({ clip: updated ? publicClip(updated, { skillNames: await skillNameMap() }) : null });
 }

@@ -351,7 +351,7 @@ export function chatContextMessage({ memory, packs = [] }) {
   return lines.join("\n");
 }
 
-/* ---------- moved from minds.js, unchanged ---------- */
+/* ---------- moved from the old agent module, unchanged ---------- */
 
 // The reviewed hook and caption stay out of this message: sent as a "standing preference",
 // the Mind reused them word for word on unrelated videos. It gets their shape instead.

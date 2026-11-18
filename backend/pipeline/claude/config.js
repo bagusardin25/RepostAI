@@ -35,7 +35,7 @@ export function claudeConfig(env = process.env) {
     transcriptMaxChars: positiveInt(env.CLAUDE_TRANSCRIPT_MAX_CHARS, DEFAULT_TRANSCRIPT_MAX_CHARS),
     tasks: {
       planPack: { effort: plan, maxTokens: 32_000, timeoutMs: 240_000, waitMs: 300_000 },
-      // MUST equal planPack's effort: the second request then reads the cache planPack wrote.
+      // Kept equal to planPack's effort (one setting for the pack plan and its drafts).
       writeDrafts: { effort: plan, maxTokens: 16_000, timeoutMs: 180_000, waitMs: 240_000 },
       planEdits: {
         effort: effortFrom(env.CLAUDE_EFFORT_EDIT, "high"),

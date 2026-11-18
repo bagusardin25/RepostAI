@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { copyCachedClip, copyFixtureVideo, createLimiter, fixtureClipCacheKey } from "./ffmpeg.js";
+import { copyCachedClip, copyFixtureVideo, createLimiter, fixtureClipCacheKey, resolveEnvFfmpeg } from "./ffmpeg.js";
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -125,5 +125,27 @@ describe("copyCachedClip", () => {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("FFMPEG_PATH", () => {
+  const existing = new Set(["tools/ffmpeg.exe", "bin/ffmpeg"]);
+  const exists = (file) => existing.has(file);
+
+  it("uses the file as typed", () => {
+    assert.equal(resolveEnvFfmpeg("tools/ffmpeg.exe", { platform: "win32", exists }), "tools/ffmpeg.exe");
+    assert.equal(resolveEnvFfmpeg("bin/ffmpeg", { platform: "linux", exists }), "bin/ffmpeg");
+  });
+
+  it("accepts a path without .exe on Windows instead of silently using another binary", () => {
+    assert.equal(resolveEnvFfmpeg("tools/ffmpeg", { platform: "win32", exists }), "tools/ffmpeg.exe");
+    assert.equal(resolveEnvFfmpeg('"tools/ffmpeg"', { platform: "win32", exists }), "tools/ffmpeg.exe", "quotes around it are dropped");
+  });
+
+  it("does not add .exe on other systems, and returns null for an empty or missing path", () => {
+    assert.equal(resolveEnvFfmpeg("tools/ffmpeg", { platform: "linux", exists }), null);
+    assert.equal(resolveEnvFfmpeg("", { platform: "win32", exists }), null);
+    assert.equal(resolveEnvFfmpeg(undefined, { platform: "win32", exists }), null);
+    assert.equal(resolveEnvFfmpeg("nowhere/ffmpeg", { platform: "win32", exists }), null);
   });
 });

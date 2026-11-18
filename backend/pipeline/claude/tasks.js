@@ -175,7 +175,7 @@ function sourceInput(input) {
   };
 }
 
-/** The shared first two cacheable blocks of planPack and writeDrafts. */
+/** The system block and the source block of planPack and writeDrafts (the same bytes; each task caches them under its own schema). */
 export function sharedPrefix(input) {
   return {
     system: [cachedBlock(directorSystem(input.catalogue))],

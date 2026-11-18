@@ -47,7 +47,31 @@ describe("expected cuts", () => {
   it("lists boundaries, zoom edges, transition edges and the hook end in output seconds", () => {
     const cuts = expectedCuts(handEdl());
     for (const t of [2, 5, 3, 4, 4.9, 5.1, 2.4]) assert.ok(cuts.includes(t), `${t} in ${cuts}`);
-    assert.ok(cuts.every((t) => t > 0 && t < 7));
+    assert.ok(cuts.every((t) => t > 0 && t <= 7));
+  });
+
+  it("adds the start and end of every caption cue and every word highlight", () => {
+    const edl = handEdl();
+    const times = [];
+    for (const cue of edl.subtitles.cues) times.push(cue.start, cue.end, ...cue.words.map((word) => word.start));
+    assert.ok(times.length > 0);
+    const cuts = expectedCuts(edl);
+    for (const t of times.filter((value) => value > 0 && value < edl.durationSec)) {
+      assert.ok(cuts.includes(Math.round(t * 100) / 100), `${t} in ${cuts}`);
+    }
+  });
+
+  it("counts the end of the clip when a zoom runs to it", () => {
+    const edl = handEdl();
+    edl.zooms = [{ start: edl.durationSec - 2, end: edl.durationSec, scale: 1.2, style: "punch", ease: 0.04, focus: { cx: 0.5, cy: 0.42 } }];
+    assert.ok(expectedCuts(edl).includes(edl.durationSec));
+  });
+
+  it("leaves caption times out when subtitles are off", () => {
+    const edl = handEdl();
+    const withCaptions = expectedCuts(edl);
+    edl.subtitles.enabled = false;
+    assert.ok(expectedCuts(edl).length < withCaptions.length);
   });
 });
 
