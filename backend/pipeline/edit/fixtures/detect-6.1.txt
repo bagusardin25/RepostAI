@@ -1,0 +1,24 @@
+[Parsed_volumedetect_5 @ 0000015ce7ed46c0] n_samples: 0
+frame=    1 fps=0.0 q=-0.0 size=N/A time=00:00:00.08 bitrate=N/A speed=5.65x    
+[blackdetect @ 0000015ce9b732c0] black_start:3 black_end:4 black_duration:1
+[silencedetect @ 0000015ce9b6efc0] silence_start: 5.01325
+[silencedetect @ 0000015ce9b6efc0] silence_end: 7.01867 | silence_duration: 2.00542
+[freezedetect @ 0000015ce8ff5900] lavfi.freezedetect.freeze_start: 5.06667
+[out#0/null @ 0000015ce7eda6c0] video:112kB audio:2250kB subtitle:0kB other streams:0kB global headers:0kB muxing overhead: unknown
+frame=  240 fps=0.0 q=-0.0 Lsize=N/A time=00:00:07.97 bitrate=N/A speed=61.3x    
+[Parsed_volumedetect_5 @ 0000015ce9bf5d00] n_samples: 384000
+[Parsed_volumedetect_5 @ 0000015ce9bf5d00] mean_volume: -32.8 dB
+[Parsed_volumedetect_5 @ 0000015ce9bf5d00] max_volume: -27.6 dB
+[Parsed_volumedetect_5 @ 0000015ce9bf5d00] histogram_27db: 36
+[Parsed_volumedetect_5 @ 0000015ce9bf5d00] histogram_28db: 61061
+[Parsed_ebur128_3 @ 0000015ce9bf5880] Summary:
+  Integrated loudness:
+    I:         -32.5 LUFS
+    Threshold: -42.6 LUFS
+  Loudness range:
+    LRA:         4.8 LU
+    Threshold: -53.6 LUFS
+    LRA low:   -37.1 LUFS
+    LRA high:  -32.3 LUFS
+  True peak:
+    Peak:      -27.6 dBFS

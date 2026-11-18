@@ -4,7 +4,7 @@ export function extractJsonObject(text) {
   const start = raw.indexOf("{");
   const end = raw.lastIndexOf("}");
   if (start === -1 || end <= start) {
-    throw new Error("Mind reply did not contain a JSON object");
+    throw new Error("Reply did not contain a JSON object");
   }
   return JSON.parse(raw.slice(start, end + 1));
 }

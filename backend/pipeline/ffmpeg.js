@@ -48,10 +48,10 @@ export function createLimiter(max) {
 
 const limitFfmpeg = createLimiter(FFMPEG_MAX_PARALLEL);
 
-function runFfmpeg(args, timeout) {
+export function runFfmpeg(args, timeout, { cwd, maxBuffer = 16 * 1024 * 1024 } = {}) {
   const bin = ffmpegPath();
   if (!bin) throw new Error("ffmpeg binary is not available");
-  return limitFfmpeg(() => execFileAsync(bin, args, { windowsHide: true, timeout }));
+  return limitFfmpeg(() => execFileAsync(bin, args, { windowsHide: true, timeout, cwd, maxBuffer }));
 }
 
 let resolved = undefined;

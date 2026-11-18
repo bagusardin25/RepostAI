@@ -1,0 +1,2 @@
+v.mp4: 1080x1920 yuv420p/? 306 frames 10.200 s, aac, 4.5 MB
+FAIL 306 frames, want 360; duration 10.2, want 12

@@ -1,4 +1,3 @@
-import { extractJsonObject } from "../lib/json.js";
 import { parseTranscriptCues, textBetween } from "./recipes.js";
 
 const EMPTY = {
@@ -12,13 +11,16 @@ export function emptyArtifacts() {
   return structuredClone(EMPTY);
 }
 
-export function parseMindArtifacts(text, transcript) {
+/**
+ * Claude's drafts (an object, already structured) -> the four artifacts, trimmed to their limits, with any
+ * piece Claude left empty filled from the transcript fallback. Never throws.
+ */
+export function normalizeArtifacts(obj, transcript) {
   const fallback = fallbackArtifacts(transcript);
-  if (!text || typeof text !== "string") return fallback;
+  if (!obj || typeof obj !== "object") return fallback;
   try {
-    const root = extractJsonObject(text);
-    const raw = root.artifacts && typeof root.artifacts === "object" ? root.artifacts : root;
-    return mergeArtifacts(normalizeArtifacts(raw), fallback);
+    const raw = obj.artifacts && typeof obj.artifacts === "object" ? obj.artifacts : obj;
+    return mergeArtifacts(normalizeRawArtifacts(raw), fallback);
   } catch {
     return fallback;
   }
@@ -75,7 +77,7 @@ export function artifactsHaveContent(artifacts) {
   );
 }
 
-function normalizeArtifacts(raw) {
+function normalizeRawArtifacts(raw) {
   const script = raw.tiktokScript ?? raw.tiktok_script ?? {};
   const carousel = raw.instagramCarousel ?? raw.instagram_carousel ?? raw.carousel ?? {};
   const thread = raw.xThread ?? raw.x_thread ?? raw.twitterThread ?? {};
@@ -102,7 +104,7 @@ function normalizeArtifacts(raw) {
   };
 }
 
-function mergeArtifacts(parsed, fallback) {
+export function mergeArtifacts(parsed, fallback) {
   return {
     tiktokScript: {
       lines: parsed.tiktokScript.lines.length ? parsed.tiktokScript.lines : fallback.tiktokScript.lines,

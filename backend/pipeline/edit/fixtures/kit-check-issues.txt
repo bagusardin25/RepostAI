@@ -1,0 +1,11 @@
+[  1.1 s] check: 306 frames of v.mp4 analysed in 0.9 s (8x15 grid)
+ISSUES 23
+  - jump at 0.20 s: one area changes by 48 against 0 in the frames around it (not a scene cut)
+  - jump at 0.50 s: one area changes by 42 against 0 in the frames around it (not a scene cut)
+  - jump at 1.20 s: one area changes by 69 against 0 in the frames around it (not a scene cut)
+  - one-frame flicker at 2.50 s: that frame differs from both neighbours (by 33 and 33 in one area) while they match each other (0.1)
+  - jump at 2.60 s: one area changes by 58 against 0 in the frames around it (not a scene cut)
+  - jump at 2.90 s: one area changes by 48 against 0 in the frames around it (not a scene cut)
+  - jump at 10.03 s: one area changes by 54 against 0 in the frames around it (not a scene cut)
+  info: scene cuts (expected jumps) at 4.07, 6.97 s
+  info: audio mean -16.1 dB, max -5 dB
