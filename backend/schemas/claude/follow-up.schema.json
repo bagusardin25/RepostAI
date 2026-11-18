@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "repostai/claude/follow-up.schema.json",
+  "title": "FollowUp",
+  "description": "Claude task writeFollowUp: the short note shown on a ready pack. Same shape as FollowUp in frontend/lib/api.ts.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["reminder", "nextMove"],
+  "properties": {
+    "reminder": { "type": "string", "description": "One sentence on how the pack used the creator's learned style, at most 200 characters." },
+    "nextMove": { "type": "string", "description": "What the creator should do next, at most 160 characters." }
+  }
+}

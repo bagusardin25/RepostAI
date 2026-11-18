@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "repostai/claude/style-memory.schema.json",
+  "title": "StyleMemory",
+  "description": "Claude task distillStyle: the creator's standing style rules, rewritten from the previous memory plus the newest reviews and re-edits. Rules describe style (length, shape, tone, pacing, look), never wording from a video. The code assigns rule ids and stores each result as a new row of director_memory.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["rules", "skillPreferences", "summary", "changes"],
+  "properties": {
+    "rules": {
+      "type": "array",
+      "description": "At most 20 rules, the strongest first. Merge duplicates; drop rules the newest reviews contradict.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["text", "kind", "platform", "scope", "evidence"],
+        "properties": {
+          "text": { "type": "string", "description": "One imperative sentence, at most 140 characters, with no quoted lines from any video." },
+          "kind": { "enum": ["keep", "avoid"] },
+          "platform": { "enum": ["all", "tiktok", "instagram", "x"] },
+          "scope": { "enum": ["moment", "hook", "caption", "hashtags", "pacing", "subtitles", "look", "audio", "other"] },
+          "evidence": { "type": "integer", "minimum": 1, "description": "How many reviews or re-edits support the rule." }
+        }
+      }
+    },
+    "skillPreferences": {
+      "type": "array",
+      "description": "Skills the creator leans toward or away from, from approvals, rejections and skill changes in re-edits.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["skillId", "platform", "weight", "reason"],
+        "properties": {
+          "skillId": { "type": "string" },
+          "platform": { "enum": ["all", "tiktok", "instagram", "x"] },
+          "weight": { "type": "number", "minimum": -1, "maximum": 1, "description": "-1 avoid, 0 neutral, 1 prefer." },
+          "reason": { "type": "string" }
+        }
+      }
+    },
+    "summary": { "type": "string", "description": "Two sentences on the creator's style as it stands." },
+    "changes": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Exactly three short bullets: what the Director will do differently on the next pack."
+    }
+  }
+}

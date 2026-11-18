@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "repostai/sound-library.schema.json",
+  "title": "SoundLibrary",
+  "description": "The part of a sounds.json that RepostAI reads: video-kit's <VIDEO_KIT_DIR>/sounds/sounds.json (ids kit:<id>[:<region>]) and the user's own <dataRoot>/sounds/sounds.json (ids lib:<id>[:<region>]), which uses the kit's format. Unknown fields (defaults, used_in, page, about, synth) are allowed and ignored. Files sit next to sounds.json. RepostAI only reads these files, never writes them.",
+  "type": "object",
+  "required": ["sounds"],
+  "properties": {
+    "sounds": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "file", "what", "licence", "attribution_required", "author", "source", "credit"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+$" },
+          "file": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+\\.(wav|ogg|mp3|flac|m4a)$" },
+          "what": { "type": "string" },
+          "kind": { "type": "string" },
+          "tags": { "type": "array", "items": { "type": "string" } },
+          "length": { "type": "number", "minimum": 0 },
+          "licence": { "type": "string" },
+          "attribution_required": { "type": "boolean" },
+          "author": { "type": "string" },
+          "source": { "type": "string" },
+          "credit": { "type": "string" },
+          "regions": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "required": ["from", "dur"],
+              "properties": {
+                "from": { "type": "number", "minimum": 0 },
+                "dur": { "type": "number", "minimum": 0 },
+                "what": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

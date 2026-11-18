@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "repostai/checks.schema.json",
+  "title": "ChecksReport",
+  "description": "Content of <clipId>.v<rev>.checks.json and of clips.checks: what the automatic checks found on one rendered clip. status is the worst status of the checks (skipped counts as pass).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "clipId", "rev", "ranAt", "status", "renderMode", "checks", "videoKit"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "clipId": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+    "rev": { "type": "integer", "minimum": 0 },
+    "ranAt": { "type": "integer", "description": "Unix seconds." },
+    "status": { "$ref": "#/$defs/status" },
+    "renderMode": { "enum": ["full", "safe", "plain"], "description": "full: every effect; safe: degraded after a failed full render; plain: crop and cut only." },
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "status", "value", "expected", "message"],
+        "properties": {
+          "id": {
+            "enum": [
+              "plan.edl", "plan.duration", "plan.safe_area", "plan.hook_fit",
+              "verify.size", "verify.fps", "verify.duration", "verify.frames", "verify.audio", "verify.platform_max",
+              "video.black", "video.freeze", "audio.silence", "audio.loudness", "audio.true_peak", "audio.clipping",
+              "subtitles.burned", "render.mode", "videokit.check", "videokit.verify"
+            ]
+          },
+          "status": { "anyOf": [{ "$ref": "#/$defs/status" }, { "const": "skipped" }] },
+          "value": { "anyOf": [{ "type": "string" }, { "type": "number" }, { "type": "null" }] },
+          "expected": { "anyOf": [{ "type": "string" }, { "type": "number" }, { "type": "null" }] },
+          "message": { "type": "string", "description": "Plain words for the clip card, e.g. 'Loudness -14.2 LUFS (target -14)'." }
+        }
+      }
+    },
+    "videoKit": {
+      "description": "Result of the optional video-kit adapter (VIDEO_KIT_DIR); null when it did not run.",
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["checkOk", "issues", "info", "verifyOk", "verifyLine"],
+          "properties": {
+            "checkOk": { "anyOf": [{ "type": "boolean" }, { "type": "null" }] },
+            "issues": { "type": "array", "items": { "type": "string" } },
+            "info": { "type": "array", "items": { "type": "string" } },
+            "verifyOk": { "anyOf": [{ "type": "boolean" }, { "type": "null" }] },
+            "verifyLine": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+          }
+        },
+        { "type": "null" }
+      ]
+    }
+  },
+  "$defs": {
+    "status": { "enum": ["pass", "warn", "fail"] }
+  }
+}

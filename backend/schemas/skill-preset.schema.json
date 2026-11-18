@@ -1,0 +1,223 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "repostai/skill-preset.schema.json",
+  "title": "SkillPreset",
+  "description": "Machine-readable edit preset of one skill (backend/skills/<id>/preset.json). A user skill may set `extends` and give only the fields it changes; the registry deep-merges it onto the base preset and validates the MERGED result against this schema. Arrays replace, objects merge. Times in seconds, colours #RRGGBB or #RRGGBBAA (AA = opacity, FF = opaque).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "extends", "pacing", "reframe", "zoom", "transitions", "subtitles", "hook", "grade", "audio", "output"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "extends": {
+      "description": "Id of the skill this one builds on (user skills only). null for a complete preset.",
+      "anyOf": [{ "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,47}$" }, { "type": "null" }]
+    },
+    "pacing": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["jumpCuts", "silenceThresholdDb", "minSilenceSec", "keepPaddingSec", "minSegmentSec", "removeFillers", "removeFalseStarts", "removeRepetitions", "targetDurationSec"],
+      "properties": {
+        "jumpCuts": { "type": "boolean", "description": "Cut detected dead air out of the window." },
+        "silenceThresholdDb": { "type": "number", "minimum": -60, "maximum": -20, "description": "silencedetect noise level for dead air." },
+        "minSilenceSec": { "type": "number", "minimum": 0.15, "maximum": 3, "description": "Silences at least this long are cut." },
+        "keepPaddingSec": { "type": "number", "minimum": 0, "maximum": 0.5, "description": "Audio kept on each side of a cut so words are not clipped." },
+        "minSegmentSec": { "type": "number", "minimum": 0.3, "maximum": 5, "description": "Kept pieces shorter than this merge with a neighbour (the cut is not made)." },
+        "removeFillers": { "type": "boolean" },
+        "removeFalseStarts": { "type": "boolean" },
+        "removeRepetitions": { "type": "boolean" },
+        "targetDurationSec": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["tiktok", "instagram", "x"],
+          "description": "Preferred window length per platform [min, max]; always clamped to PLATFORM_SPECS maxDuration and MIN_CLIP_SEC.",
+          "properties": {
+            "tiktok": { "$ref": "#/$defs/range" },
+            "instagram": { "$ref": "#/$defs/range" },
+            "x": { "$ref": "#/$defs/range" }
+          }
+        }
+      }
+    },
+    "reframe": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "defaultFocus", "allowPan", "maxPanPerSec", "blurSigma"],
+      "properties": {
+        "mode": { "enum": ["subject", "center", "fit-blur"], "description": "subject: crop to 9:16 around the subject Claude picks per segment; center: crop around defaultFocus; fit-blur: whole frame scaled to width over a blurred fill." },
+        "defaultFocus": { "$ref": "#/$defs/point" },
+        "allowPan": { "type": "boolean", "description": "Allow a linear pan inside one segment (panTo)." },
+        "maxPanPerSec": { "type": "number", "minimum": 0, "maximum": 0.5, "description": "Largest pan speed, as a share of source width per second." },
+        "blurSigma": { "type": "number", "minimum": 5, "maximum": 80, "description": "gblur sigma of the fit-blur background." }
+      }
+    },
+    "zoom": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled", "style", "scale", "maxScale", "minGapSec", "autoEverySec", "punchEaseSec"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "style": { "enum": ["punch", "push", "mixed"], "description": "punch: near-instant jump to a tighter frame; push: slow push-in over the zoom; mixed: alternate." },
+        "scale": { "type": "number", "minimum": 1.0, "maximum": 1.6, "description": "Default zoom scale." },
+        "maxScale": { "type": "number", "minimum": 1.0, "maximum": 1.6, "description": "No zoom (Claude's or automatic) exceeds this." },
+        "minGapSec": { "type": "number", "minimum": 0, "maximum": 30, "description": "Smallest output-time gap between two zooms." },
+        "autoEverySec": { "type": "number", "minimum": 0, "maximum": 60, "description": "Fallback cadence when the plan gives no zooms; 0 = no automatic zooms." },
+        "punchEaseSec": { "type": "number", "minimum": 0, "maximum": 0.5, "description": "Ramp time of a punch zoom in and out." }
+      }
+    },
+    "transitions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["default", "allowed", "durationSec", "intro", "outro", "fadeSec"],
+      "properties": {
+        "default": { "$ref": "#/$defs/transition" },
+        "allowed": { "type": "array", "items": { "$ref": "#/$defs/transition" }, "minItems": 1, "description": "Transitions the plan may use at segment boundaries; others become `default`." },
+        "durationSec": { "type": "number", "minimum": 0.04, "maximum": 0.6 },
+        "intro": { "enum": ["none", "fade"] },
+        "outro": { "enum": ["none", "fade"] },
+        "fadeSec": { "type": "number", "minimum": 0.1, "maximum": 1.5 }
+      }
+    },
+    "subtitles": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled", "effect", "font", "bold", "fontSize", "uppercase", "primaryColour", "highlightColour", "outlineColour", "outlineWidth", "shadowDepth", "backColour", "box", "position", "maxWordsPerCue", "maxCharsPerLine", "maxLines", "popInMs", "popInFromScale", "activeScale", "emphasis"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "effect": { "enum": ["karaoke", "pop", "fill", "line"], "description": "karaoke: active word highlighted; pop: words appear as spoken with a pop-in; fill: \\kf colour sweep; line: whole cue fades in and out." },
+        "font": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "bold": { "type": "boolean" },
+        "fontSize": { "type": "integer", "minimum": 40, "maximum": 140, "description": "Pixels at PlayResY 1920." },
+        "uppercase": { "type": "boolean" },
+        "primaryColour": { "$ref": "#/$defs/colour" },
+        "highlightColour": { "$ref": "#/$defs/colour" },
+        "outlineColour": { "$ref": "#/$defs/colour" },
+        "outlineWidth": { "type": "number", "minimum": 0, "maximum": 20 },
+        "shadowDepth": { "type": "number", "minimum": 0, "maximum": 12 },
+        "backColour": { "$ref": "#/$defs/colour", "description": "Shadow colour, or the box colour when box is true." },
+        "box": { "type": "boolean", "description": "Opaque box behind the text (ASS BorderStyle 3)." },
+        "position": { "enum": ["lower", "center"] },
+        "maxWordsPerCue": { "type": "integer", "minimum": 1, "maximum": 12 },
+        "maxCharsPerLine": { "type": "integer", "minimum": 8, "maximum": 42 },
+        "maxLines": { "type": "integer", "minimum": 1, "maximum": 3 },
+        "popInMs": { "type": "integer", "minimum": 0, "maximum": 400, "description": "0 = no pop-in." },
+        "popInFromScale": { "type": "integer", "minimum": 30, "maximum": 100, "description": "Start scale (%) of the pop-in." },
+        "activeScale": { "type": "integer", "minimum": 100, "maximum": 140, "description": "Scale (%) of the active word in karaoke/pop." },
+        "emphasis": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["enabled", "colours", "scale", "maxPerCue", "autoKeywords"],
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "colours": { "type": "array", "items": { "$ref": "#/$defs/colour" }, "minItems": 1, "maxItems": 4, "description": "colours[0] for keyword, colours[1] (or [0]) for strong." },
+            "scale": { "type": "integer", "minimum": 100, "maximum": 150 },
+            "maxPerCue": { "type": "integer", "minimum": 0, "maximum": 4 },
+            "autoKeywords": { "type": "boolean", "description": "Pick keywords by rule when the plan names none." }
+          }
+        }
+      }
+    },
+    "hook": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled", "durationSec", "style", "font", "fontSize", "uppercase", "textColour", "boxColour", "maxChars", "animation"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "durationSec": { "type": "number", "minimum": 0.8, "maximum": 6 },
+        "style": { "enum": ["box", "plain", "none"] },
+        "font": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "fontSize": { "type": "integer", "minimum": 48, "maximum": 140 },
+        "uppercase": { "type": "boolean" },
+        "textColour": { "$ref": "#/$defs/colour" },
+        "boxColour": { "$ref": "#/$defs/colour", "description": "Box colour (style box) or outline colour (style plain)." },
+        "maxChars": { "type": "integer", "minimum": 12, "maximum": 90 },
+        "animation": { "enum": ["bounce", "fade", "slide"] }
+      }
+    },
+    "grade": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["preset", "allowedPresets", "lut", "lutStrength", "vignette", "grain", "sharpen"],
+      "properties": {
+        "preset": { "$ref": "#/$defs/gradePreset" },
+        "allowedPresets": { "type": "array", "items": { "$ref": "#/$defs/gradePreset" }, "minItems": 1, "description": "Presets the plan may switch to." },
+        "lut": { "anyOf": [{ "type": "string", "pattern": "^assets/[A-Za-z0-9_.-]+\\.cube$" }, { "type": "null" }], "description": "A .cube file inside the skill folder." },
+        "lutStrength": { "type": "number", "minimum": 0, "maximum": 1 },
+        "vignette": { "type": "number", "minimum": 0, "maximum": 1, "description": "0 = off; ffmpeg vignette angle = 0.9 * value." },
+        "grain": { "type": "number", "minimum": 0, "maximum": 30, "description": "0 = off; ffmpeg noise alls." },
+        "sharpen": { "type": "number", "minimum": 0, "maximum": 1.5, "description": "0 = off; unsharp luma amount." }
+      }
+    },
+    "audio": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["loudnessLufs", "truePeakDb", "lra", "highpassHz", "compressor", "denoise", "sfx", "music"],
+      "properties": {
+        "loudnessLufs": { "type": "number", "minimum": -24, "maximum": -9 },
+        "truePeakDb": { "type": "number", "minimum": -6, "maximum": -0.5 },
+        "lra": { "type": "number", "minimum": 3, "maximum": 20 },
+        "highpassHz": { "type": "number", "minimum": 0, "maximum": 200, "description": "0 = off." },
+        "compressor": { "type": "boolean" },
+        "denoise": { "type": "boolean", "description": "afftdn light noise reduction." },
+        "sfx": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["enabled", "allowed", "onHook", "onTransition", "onZoom", "gainDb", "maxPerClip"],
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "allowed": { "type": "array", "items": { "$ref": "#/$defs/soundId" } },
+            "onHook": { "anyOf": [{ "$ref": "#/$defs/soundId" }, { "type": "null" }] },
+            "onTransition": { "anyOf": [{ "$ref": "#/$defs/soundId" }, { "type": "null" }], "description": "Played at every non-cut transition." },
+            "onZoom": { "anyOf": [{ "$ref": "#/$defs/soundId" }, { "type": "null" }], "description": "Played at the start of every punch zoom." },
+            "gainDb": { "type": "number", "minimum": -40, "maximum": 0 },
+            "maxPerClip": { "type": "integer", "minimum": 0, "maximum": 30 }
+          }
+        },
+        "music": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["enabled", "sound", "gainDb", "duckDb", "fadeInSec", "fadeOutSec"],
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "sound": { "$ref": "#/$defs/soundId" },
+            "gainDb": { "type": "number", "minimum": -40, "maximum": -6 },
+            "duckDb": { "type": "number", "minimum": 0, "maximum": 24, "description": "How far the bed ducks under speech (sidechaincompress ratio = 1 + duckDb / 2)." },
+            "fadeInSec": { "type": "number", "minimum": 0, "maximum": 5 },
+            "fadeOutSec": { "type": "number", "minimum": 0, "maximum": 5 }
+          }
+        }
+      }
+    },
+    "output": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fps", "crf", "x264Preset", "audioBitrateK"],
+      "properties": {
+        "fps": { "enum": [24, 25, 30, 60] },
+        "crf": { "type": "integer", "minimum": 14, "maximum": 30 },
+        "x264Preset": { "enum": ["ultrafast", "superfast", "veryfast", "faster", "fast", "medium"] },
+        "audioBitrateK": { "enum": [96, 128, 160, 192, 256] }
+      }
+    }
+  },
+  "$defs": {
+    "range": {
+      "type": "array",
+      "items": { "type": "number", "minimum": 1, "maximum": 600 },
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "point": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cx", "cy"],
+      "properties": {
+        "cx": { "type": "number", "minimum": 0, "maximum": 1 },
+        "cy": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    },
+    "colour": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$" },
+    "transition": { "enum": ["cut", "fade", "flash", "zoom", "whip"] },
+    "gradePreset": { "enum": ["neutral", "clean", "punchy", "warm", "cool", "cinematic", "vivid", "mono", "vintage"] },
+    "soundId": { "type": "string", "pattern": "^(sfx|bed|kit|lib):[A-Za-z0-9_.-]+(:[A-Za-z0-9_.-]+)?$" }
+  }
+}

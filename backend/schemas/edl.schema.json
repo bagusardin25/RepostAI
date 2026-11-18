@@ -1,0 +1,336 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "repostai/edl.schema.json",
+  "title": "Edl",
+  "description": "Edit decision list: the single source of truth for one clip. The renderer, the ASS and SRT files, the storyboard, the checks and the credits are all derived from it and nothing else. `segments[].srcStart/srcEnd` are SOURCE seconds; every other time (outStart/outEnd, zooms, transitions, cues, hook, sfx) is OUTPUT seconds, where output = the kept segments laid end to end with no overlap. All times are snapped to the 1/output.fps grid by validateEdl.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "clipId", "platform", "planner", "skill", "source", "window", "output", "reframe", "segments", "zooms", "transitions", "intro", "outro", "subtitles", "hook", "grade", "audio", "plan", "durationSec", "notes"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "clipId": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+    "platform": { "enum": ["tiktok", "instagram", "x"] },
+    "planner": { "enum": ["claude", "claude_saved", "fallback"], "description": "Who made the edit decisions." },
+    "skill": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "version", "source", "presetHash"],
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "version": { "type": "string" },
+        "source": { "enum": ["builtin", "user"] },
+        "presetHash": { "type": "string", "description": "sha1 of the merged preset (after tweaks), first 12 hex chars." }
+      }
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["width", "height", "fps", "durationSec", "hasAudio"],
+      "properties": {
+        "width": { "type": "integer", "minimum": 16 },
+        "height": { "type": "integer", "minimum": 16 },
+        "fps": { "type": "number", "minimum": 1, "maximum": 240 },
+        "durationSec": { "type": "number", "minimum": 0 },
+        "hasAudio": { "type": "boolean" }
+      }
+    },
+    "window": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["startSec", "endSec"],
+      "properties": {
+        "startSec": { "type": "number", "minimum": 0 },
+        "endSec": { "type": "number", "minimum": 0 }
+      }
+    },
+    "output": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["width", "height", "fps", "crf", "x264Preset", "audioBitrateK"],
+      "properties": {
+        "width": { "const": 1080 },
+        "height": { "const": 1920 },
+        "fps": { "enum": [24, 25, 30, 60] },
+        "crf": { "type": "integer", "minimum": 14, "maximum": 30 },
+        "x264Preset": { "enum": ["ultrafast", "superfast", "veryfast", "faster", "fast", "medium"] },
+        "audioBitrateK": { "enum": [96, 128, 160, 192, 256] }
+      }
+    },
+    "reframe": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "blurSigma"],
+      "properties": {
+        "mode": { "enum": ["subject", "center", "fit-blur"] },
+        "blurSigma": { "type": "number", "minimum": 5, "maximum": 80 }
+      }
+    },
+    "segments": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 200,
+      "description": "Kept pieces of the window, in order, non-overlapping, each inside the window and at least 2 frames long.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "srcStart", "srcEnd", "outStart", "outEnd", "crop", "panTo"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^s[0-9]+[a-z]?$", "description": "Candidate segment id; a piece split off by a word removal gets a letter suffix (s3a, s3b)." },
+          "srcStart": { "type": "number", "minimum": 0 },
+          "srcEnd": { "type": "number", "minimum": 0 },
+          "outStart": { "type": "number", "minimum": 0 },
+          "outEnd": { "type": "number", "minimum": 0 },
+          "crop": { "$ref": "#/$defs/crop" },
+          "panTo": { "anyOf": [{ "$ref": "#/$defs/point" }, { "type": "null" }] }
+        }
+      }
+    },
+    "zooms": {
+      "type": "array",
+      "maxItems": 60,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["start", "end", "scale", "style", "ease", "focus"],
+        "properties": {
+          "start": { "type": "number", "minimum": 0 },
+          "end": { "type": "number", "minimum": 0 },
+          "scale": { "type": "number", "minimum": 1, "maximum": 1.6 },
+          "style": { "enum": ["punch", "push"] },
+          "ease": { "type": "number", "minimum": 0, "maximum": 3, "description": "Ramp time in and out (punch: preset punchEaseSec; push: (end-start)/2 ramp in, punchEaseSec out)." },
+          "focus": { "$ref": "#/$defs/point" }
+        }
+      }
+    },
+    "transitions": {
+      "type": "array",
+      "maxItems": 199,
+      "description": "At most one per segment boundary. A boundary with no entry is a cut.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["afterSegment", "at", "type", "durationSec"],
+        "properties": {
+          "afterSegment": { "type": "string" },
+          "at": { "type": "number", "minimum": 0, "description": "Output time of the boundary." },
+          "type": { "enum": ["cut", "fade", "flash", "zoom", "whip"] },
+          "durationSec": { "type": "number", "minimum": 0, "maximum": 0.6 }
+        }
+      }
+    },
+    "intro": { "$ref": "#/$defs/edgeFade" },
+    "outro": { "$ref": "#/$defs/edgeFade" },
+    "subtitles": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled", "effect", "style", "cues"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "effect": { "enum": ["karaoke", "pop", "fill", "line"] },
+        "style": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["font", "bold", "fontSize", "uppercase", "primaryColour", "highlightColour", "outlineColour", "outlineWidth", "shadowDepth", "backColour", "box", "alignment", "marginL", "marginR", "marginV", "popInMs", "popInFromScale", "activeScale", "emphasisColours", "emphasisScale"],
+          "properties": {
+            "font": { "type": "string" },
+            "bold": { "type": "boolean" },
+            "fontSize": { "type": "integer", "minimum": 20, "maximum": 160 },
+            "uppercase": { "type": "boolean" },
+            "primaryColour": { "$ref": "#/$defs/colour" },
+            "highlightColour": { "$ref": "#/$defs/colour" },
+            "outlineColour": { "$ref": "#/$defs/colour" },
+            "outlineWidth": { "type": "number", "minimum": 0 },
+            "shadowDepth": { "type": "number", "minimum": 0 },
+            "backColour": { "$ref": "#/$defs/colour" },
+            "box": { "type": "boolean" },
+            "alignment": { "enum": [2, 5, 8], "description": "ASS numpad alignment: 2 bottom-centre, 5 middle-centre, 8 top-centre." },
+            "marginL": { "type": "integer", "minimum": 0 },
+            "marginR": { "type": "integer", "minimum": 0 },
+            "marginV": { "type": "integer", "minimum": 0 },
+            "popInMs": { "type": "integer", "minimum": 0 },
+            "popInFromScale": { "type": "integer", "minimum": 30, "maximum": 100 },
+            "activeScale": { "type": "integer", "minimum": 100, "maximum": 140 },
+            "emphasisColours": { "type": "array", "items": { "$ref": "#/$defs/colour" }, "minItems": 1 },
+            "emphasisScale": { "type": "integer", "minimum": 100, "maximum": 150 }
+          }
+        },
+        "cues": {
+          "type": "array",
+          "maxItems": 600,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["start", "end", "text", "lines", "words"],
+            "properties": {
+              "start": { "type": "number", "minimum": 0 },
+              "end": { "type": "number", "minimum": 0 },
+              "text": { "type": "string", "description": "Plain text as spoken (original case), used for the .srt." },
+              "lines": { "type": "array", "items": { "type": "string" }, "minItems": 1, "maxItems": 3, "description": "Display lines after case transform and line breaking; the words below, joined by spaces, make these lines." },
+              "words": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["text", "start", "end", "line", "emphasis"],
+                  "properties": {
+                    "text": { "type": "string", "description": "Display form (after case transform)." },
+                    "start": { "type": "number", "minimum": 0 },
+                    "end": { "type": "number", "minimum": 0 },
+                    "line": { "type": "integer", "minimum": 0, "maximum": 2 },
+                    "emphasis": { "enum": ["none", "keyword", "strong"] }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "hook": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled", "text", "lines", "start", "end", "style"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "text": { "type": "string" },
+        "lines": { "type": "array", "items": { "type": "string" }, "maxItems": 3 },
+        "start": { "type": "number", "minimum": 0 },
+        "end": { "type": "number", "minimum": 0 },
+        "style": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["boxStyle", "font", "fontSize", "uppercase", "textColour", "boxColour", "animation", "marginV"],
+          "properties": {
+            "boxStyle": { "enum": ["box", "plain"] },
+            "font": { "type": "string" },
+            "fontSize": { "type": "integer", "minimum": 20, "maximum": 160 },
+            "uppercase": { "type": "boolean" },
+            "textColour": { "$ref": "#/$defs/colour" },
+            "boxColour": { "$ref": "#/$defs/colour" },
+            "animation": { "enum": ["bounce", "fade", "slide"] },
+            "marginV": { "type": "integer", "minimum": 0 }
+          }
+        }
+      }
+    },
+    "grade": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["preset", "lut", "vignette", "grain", "sharpen"],
+      "properties": {
+        "preset": { "enum": ["neutral", "clean", "punchy", "warm", "cool", "cinematic", "vivid", "mono", "vintage"] },
+        "lut": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["skillId", "file", "path", "strength"],
+              "properties": {
+                "skillId": { "type": "string" },
+                "file": { "type": "string", "description": "Path inside the skill folder, e.g. assets/teal-orange.cube." },
+                "path": { "type": "string", "description": "Absolute path resolved when the EDL was built; the renderer re-resolves skillId+file when this no longer exists." },
+                "strength": { "type": "number", "minimum": 0, "maximum": 1 }
+              }
+            },
+            { "type": "null" }
+          ]
+        },
+        "vignette": { "type": "number", "minimum": 0, "maximum": 1 },
+        "grain": { "type": "number", "minimum": 0, "maximum": 30 },
+        "sharpen": { "type": "number", "minimum": 0, "maximum": 1.5 }
+      }
+    },
+    "audio": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["loudness", "highpassHz", "compressor", "denoise", "sfx", "music"],
+      "properties": {
+        "loudness": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["i", "tp", "lra"],
+          "properties": {
+            "i": { "type": "number", "minimum": -24, "maximum": -9 },
+            "tp": { "type": "number", "minimum": -6, "maximum": -0.5 },
+            "lra": { "type": "number", "minimum": 3, "maximum": 20 }
+          }
+        },
+        "highpassHz": { "type": "number", "minimum": 0, "maximum": 200 },
+        "compressor": { "type": "boolean" },
+        "denoise": { "type": "boolean" },
+        "sfx": {
+          "type": "array",
+          "maxItems": 30,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "at", "gainDb", "origin"],
+            "properties": {
+              "id": { "$ref": "#/$defs/soundId" },
+              "at": { "type": "number", "minimum": 0 },
+              "gainDb": { "type": "number", "minimum": -40, "maximum": 6 },
+              "origin": { "enum": ["plan", "hook", "transition", "zoom"] }
+            }
+          }
+        },
+        "music": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["id", "gainDb", "duckDb", "fadeInSec", "fadeOutSec"],
+              "properties": {
+                "id": { "$ref": "#/$defs/soundId" },
+                "gainDb": { "type": "number", "minimum": -40, "maximum": -6 },
+                "duckDb": { "type": "number", "minimum": 0, "maximum": 24 },
+                "fadeInSec": { "type": "number", "minimum": 0, "maximum": 5 },
+                "fadeOutSec": { "type": "number", "minimum": 0, "maximum": 5 }
+              }
+            },
+            { "type": "null" }
+          ]
+        }
+      }
+    },
+    "plan": {
+      "description": "The edit decisions this EDL was built from, in word-index form (backend/schemas/claude/edit-plan.schema.json $defs.clipEdit), kept so a re-edit can rebuild with another preset without asking Claude again. null for an EDL built with no plan.",
+      "anyOf": [{ "type": "object" }, { "type": "null" }]
+    },
+    "durationSec": { "type": "number", "minimum": 0, "description": "Sum of segment lengths = last segment outEnd." },
+    "notes": { "type": "array", "items": { "type": "string" }, "description": "What validation clamped, dropped or degraded, in plain words." }
+  },
+  "$defs": {
+    "point": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cx", "cy"],
+      "properties": {
+        "cx": { "type": "number", "minimum": 0, "maximum": 1 },
+        "cy": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    },
+    "crop": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cx", "cy", "zoom"],
+      "properties": {
+        "cx": { "type": "number", "minimum": 0, "maximum": 1, "description": "Crop centre as a share of source width." },
+        "cy": { "type": "number", "minimum": 0, "maximum": 1, "description": "Crop centre as a share of source height." },
+        "zoom": { "type": "number", "minimum": 1, "maximum": 2, "description": "Static extra tightness of this segment's crop (1 = largest 9:16 window)." }
+      }
+    },
+    "edgeFade": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "durationSec"],
+      "properties": {
+        "type": { "enum": ["none", "fade"] },
+        "durationSec": { "type": "number", "minimum": 0, "maximum": 1.5 }
+      }
+    },
+    "colour": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$" },
+    "soundId": { "type": "string", "pattern": "^(sfx|bed|kit|lib):[A-Za-z0-9_.-]+(:[A-Za-z0-9_.-]+)?$" }
+  }
+}
