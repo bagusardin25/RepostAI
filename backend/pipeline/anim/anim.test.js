@@ -12,6 +12,7 @@ import { buildShortEdl, shortPreset, shortSfx, shortWords } from "./edl.js";
 import { kitCommand, pageFiles, shortTimeline } from "./kit.js";
 import { BACKDROPS, CHARACTERS, LIMITS, POSES, PROPS, TEMPLATES } from "./library.js";
 import { animatedShortsEnabled, copyMarkdown, planAndBoard } from "./make-short.js";
+import { LEAD_SEC, narrateShort, narrationMuxArgs, retimeForNarration } from "./narration.js";
 import {
   cutText, heuristicShortPlan, normalizeShortPlan, planShort, readingSec, shortPlanSchema, shortRequest, splitScript, timeScenes,
 } from "./plan.js";
@@ -288,5 +289,75 @@ describe("animated shorts: flag and outputs", () => {
     assert.match(md, /^# Why cats push things off tables/);
     assert.match(md, /## tiktok\n\nYour cat is doing science, not crimes\n\n#cats #catfacts #animation/);
     assert.match(md, /## Script\n\n0\.0–/);
+  });
+});
+
+describe("animated shorts: narration and music", () => {
+  const short = normalizeShortPlan(SAMPLE_SHORT_PLAN);
+  const fakeSpeak = async (text) => {
+    const tokens = text.split(" ");
+    return { file: `/voice/${tokens[0]}.mp3`, words: tokens.map((t, k) => ({ text: t, start: k * 0.3, end: k * 0.3 + 0.25 })), durationSec: tokens.length * 0.3, cached: false, characters: text.length };
+  };
+
+  it("keeps the plan's music mood", () => {
+    assert.equal(short.music, "curious");
+    assert.equal(normalizeShortPlan({ ...SAMPLE_SHORT_PLAN, music: "metal" }).music, "upbeat");
+  });
+
+  it("times scenes to the spoken lines and uses the spoken words as captions", async () => {
+    const narrated = await narrateShort(short, { speakImpl: fakeSpeak });
+    assert.equal(narrated.narration.lines.length, short.scenes.length);
+    assert.equal(narrated.narration.characters, short.scenes.reduce((n, s) => n + s.line.length, 0));
+    narrated.scenes.forEach((s, i) => {
+      const line = narrated.narration.lines[i];
+      assert.equal(line.offsetSec, Math.round((s.start + LEAD_SEC) * 10000) / 10000);
+      assert.ok(s.end - s.start >= 2 - 1e-9);
+      assert.ok(s.talk[0] >= s.start && s.talk[1] <= s.end);
+      if (i > 0) assert.equal(s.start, narrated.scenes[i - 1].end);
+    });
+    const words = shortWords(narrated);
+    assert.equal(words.length, narrated.narration.words.length);
+    words.forEach((w) => assert.ok(w.start >= narrated.scenes[w.cue].start && w.end <= narrated.scenes[w.cue].end));
+  });
+
+  it("lays every line under the picture at its offset, video copied", async () => {
+    const narrated = retimeForNarration(short, await Promise.all(short.scenes.map((s) => fakeSpeak(s.line))));
+    const args = narrationMuxArgs(narrated, "/tmp/anim.mp4", "/tmp/out.mp4");
+    assert.equal(args.filter((a) => a === "-i").length, short.scenes.length + 1);
+    const graph = args[args.indexOf("-filter_complex") + 1];
+    const ms = Math.round(narrated.narration.lines[1].offsetSec * 1000);
+    assert.match(graph, new RegExp(`\[2:a\][^;]*adelay=${ms}\|${ms}`));
+    assert.match(graph, new RegExp(`amix=inputs=${short.scenes.length}:normalize=0`));
+    assert.deepEqual(args.slice(args.indexOf("-c:v"), args.indexOf("-c:v") + 2), ["-c:v", "copy"]);
+    assert.throws(() => narrationMuxArgs(short, "a", "b"), /no narration/);
+  });
+
+  it("a narrated EDL keeps the voice, ducks the music and uses the MuseScore track", async () => {
+    const narrated = retimeForNarration(short, await Promise.all(short.scenes.map((s) => fakeSpeak(s.line))));
+    const skill = await getSkill("clean-default");
+    const source = { width: 1080, height: 1920, fps: 30, durationSec: narrated.durationSec, hasAudio: true };
+    const { edl, errors } = buildShortEdl({ short: narrated, skill, source, musicId: "ms:curious-woodwind" });
+    assert.deepEqual(errors, []);
+    assert.deepEqual(validate(edlSchema, edl).errors, []);
+    assert.equal(edl.source.hasAudio, true);
+    assert.equal(edl.audio.music.id, "ms:curious-woodwind");
+    assert.ok(edl.audio.music.duckDb >= 6);
+    assert.ok(edl.audio.highpassHz >= 60);
+    const captioned = edl.subtitles.cues.flatMap((c) => c.words.map((w) => w.text));
+    assert.ok(captioned.length >= narrated.narration.words.length - 2);
+    const silent = buildShortEdl({ short, skill, source: { ...source, durationSec: short.durationSec, hasAudio: false } }).edl;
+    assert.equal(silent.source.hasAudio, false);
+    assert.equal(silent.audio.music.duckDb, 0);
+    assert.equal(silent.audio.music.id, "bed:pad");
+  });
+
+  it("asks for a key before narrating for real", async () => {
+    const before = process.env.ELEVENLABS_API_KEY;
+    delete process.env.ELEVENLABS_API_KEY;
+    try {
+      await assert.rejects(narrateShort(short), /ELEVENLABS_API_KEY/);
+    } finally {
+      if (before !== undefined) process.env.ELEVENLABS_API_KEY = before;
+    }
   });
 });

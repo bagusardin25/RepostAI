@@ -12,6 +12,7 @@ const r3 = (x) => Math.round(x * 1000) / 1000;
  * by syllable weight with a short pause after punctuation. `[{ i, text, start, end, cue }]`, cue = scene index.
  */
 export function shortWords(short) {
+  if (short.narration?.words?.length) return short.narration.words.map((w, i) => ({ ...w, i }));
   const words = [];
   short.scenes.forEach((scene, cue) => {
     const tokens = String(scene.line ?? "").split(/\s+/).filter(Boolean);
@@ -39,7 +40,7 @@ export function shortSegments(short) {
  * The skill's preset, adjusted for a drawn 9:16 source: no cuts, removals, crop or zooms (the animation moves by
  * itself), captions in the lower third (the stage is in the middle), sound effects and a music bed on, no grain.
  */
-export function shortPreset(preset, { skillId = "clean-default" } = {}) {
+export function shortPreset(preset, { skillId = "clean-default", musicId = null, narrated = false } = {}) {
   const p = structuredClone(preset);
   Object.assign(p.pacing, { jumpCuts: false, removeFillers: false, removeFalseStarts: false, removeRepetitions: false });
   Object.assign(p.reframe, { mode: "center", allowPan: false, defaultFocus: { cx: 0.5, cy: 0.5 } });
@@ -48,7 +49,8 @@ export function shortPreset(preset, { skillId = "clean-default" } = {}) {
   Object.assign(p.subtitles, { enabled: true, position: "lower" });
   p.hook.enabled = true;
   Object.assign(p.grade, { grain: 0, vignette: 0 });
-  p.audio.highpassHz = 0;
+  // a narrator is a clean studio voice: keep the skill's high-pass, no denoise; a silent drawing needs neither
+  p.audio.highpassHz = narrated ? Math.max(60, Number(preset.audio.highpassHz) || 80) : 0;
   p.audio.denoise = false;
   p.audio.sfx = {
     ...p.audio.sfx,
@@ -63,9 +65,10 @@ export function shortPreset(preset, { skillId = "clean-default" } = {}) {
   p.audio.music = {
     ...p.audio.music,
     enabled: true,
-    sound: skillId === "hype-reel" ? "bed:pulse" : "bed:pad",
-    gainDb: -20,
-    duckDb: 0,
+    sound: musicId ?? (skillId === "hype-reel" ? "bed:pulse" : "bed:pad"),
+    // under a narrator the music sits lower and ducks; alone it carries the short
+    gainDb: narrated ? -22 : -20,
+    duckDb: narrated ? Math.max(6, Number(preset.audio.music?.duckDb) || 8) : 0,
     fadeInSec: 0.4,
     fadeOutSec: 1.2,
   };
@@ -96,8 +99,9 @@ export function shortSfx(short, gainDb) {
  * The EDL for a rendered short. `source` is probeMedia() of the animation; `skill` the registry skill (its preset is
  * adjusted by shortPreset). Returns validateEdl's `{ edl, notes, errors }`.
  */
-export function buildShortEdl({ short, skill, source, platform = "tiktok", clipId = null, deps }) {
-  const preset = shortPreset(skill.preset, { skillId: skill.id });
+export function buildShortEdl({ short, skill, source, platform = "tiktok", clipId = null, musicId = null, deps }) {
+  const narrated = Boolean(short.narration?.lines?.length) && Boolean(source.hasAudio);
+  const preset = shortPreset(skill.preset, { skillId: skill.id, musicId, narrated });
   const words = shortWords(short);
   const window = { startSec: 0, endSec: Math.min(short.durationSec, source.durationSec) };
   const plan = {
@@ -115,8 +119,8 @@ export function buildShortEdl({ short, skill, source, platform = "tiktok", clipI
       skill: { id: skill.id, name: skill.name, version: skill.version, source: skill.source, dir: skill.dir },
       words,
       segments: shortSegments(short).filter((s) => s.srcStart < window.endSec).map((s) => ({ ...s, srcEnd: Math.min(s.srcEnd, window.endSec) })),
-      analysis: { hasAudio: false, silences: [], pauses: [], meanVolumeDb: null, maxVolumeDb: null },
-      source: { width: source.width, height: source.height, fps: source.fps, durationSec: source.durationSec, hasAudio: false },
+      analysis: { hasAudio: narrated, silences: [], pauses: [], meanVolumeDb: null, maxVolumeDb: null },
+      source: { width: source.width, height: source.height, fps: source.fps, durationSec: source.durationSec, hasAudio: narrated },
       hookText: short.titleCard,
       safeZone,
     },

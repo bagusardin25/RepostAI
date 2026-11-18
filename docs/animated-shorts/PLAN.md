@@ -115,3 +115,29 @@ Known gaps:
 - The kit's frame check reports the cartoon pop-ins (props, bubbles, labels) as "jumps". They are deliberate; the report is kept in `render-run.json`.
 - In `compare` the left side is always the "bad" side, so Claude has to phrase both sides to fit that.
 - Not built yet: the desk tab, the API route and re-edit, narration, 3D.
+
+## Music library and narration (2026-11-18)
+
+**Music from MuseScore Studio.** Five original tracks, one for each mood Claude can pick (`music` in the plan):
+
+| Mood | Track | What it sounds like |
+|---|---|---|
+| calm | `ms:calm-piano` | piano arpeggios over strings |
+| playful | `ms:playful-pluck` | pizzicato and glockenspiel |
+| upbeat | `ms:upbeat-pop` | piano offbeats, bass and marimba |
+| curious | `ms:curious-woodwind` | clarinet, bassoon and pizzicato |
+| chill | `ms:chill-keys` | electric piano, vibraphone and pad |
+
+- **How a track is made.** `backend/pipeline/music/score.js` writes each one as MusicXML in code: a key, a tempo, a four-chord loop, the instruments, and a melody in A A B A form, made the same way on every run. No existing tune is used.
+- **Rendering.** `node backend/scripts/make-music-library.mjs` renders the tracks with MuseScore Studio (`MUSESCORE_PATH`, or the usual install folder). Each is 32 bars, about 64–101 s, faded out and levelled to −18 LUFS. They go into `MUSIC_DIR` (default `DATA_DIR/music`) with a video-kit `sounds.json`. That took 15–23 s per track on this PC, and the five files come to 9.5 MB.
+- **Licence.** The scores are ours and MuseScore's MS Basic sounds are MIT-licensed, so no attribution is needed. The credits file still names the track.
+- **Playing them.** Clips use the tracks as `ms:<id>` sound ids, which the EDL and skill schemas accept. A server without the rendered files falls back to the code-made beds.
+
+**ElevenLabs narration** (`--narrate`, needs `ELEVENLABS_API_KEY`):
+
+- **Settings.** `backend/lib/elevenlabs.js` uses `with-timestamps`. You can choose the voice, model, language and speed with `ELEVENLABS_VOICE_ID`, `ELEVENLABS_MODEL`, `ELEVENLABS_LANGUAGE` and `ELEVENLABS_SPEED`. The defaults are the premade voice Bill and `eleven_multilingual_v2`.
+- **Cache and key.** Each line is cached by its text and settings, so a re-render costs no credits. The key goes only in the request header, never into logs, files or error messages.
+- **What the narration changes.** Each scene lasts as long as its spoken line, plus 0.3 s before and 0.35 s after. The captions use the spoken word times, and a character's mouth moves only while its line plays. The lines are laid under the animation as its sound track, so the edit engine treats them as the voice: it ducks the music under it, applies the high-pass filter, and runs the loudness and silence checks.
+- **Cost.** A 30 s short is about 300–400 characters, so a few percent of the free tier's 10k credits a month.
+
+Measured: the cat short re-rendered with `ms:curious-woodwind` in about 70 s, at −14.6 LUFS. Narration is tested with a fake API only: no live ElevenLabs call has been made yet.

@@ -8,6 +8,9 @@ export const BACKDROPS = ["studio", "room", "park", "city", "night"];
 export const PROPS = ["none", "lightbulb", "phone", "coin", "clock", "heart", "check", "cross", "rocket", "book", "cup", "question", "star"];
 export const SHORT_SKILLS = ["clean-default", "hype-reel", "educational-explainer"];
 export const PLATFORMS = ["tiktok", "instagram", "x"];
+// Music moods: each is one MuseScore track (backend/pipeline/music/score.js); a code-made bed stands in when the
+// library has not been rendered on this machine.
+export const MUSIC_MOODS = ["calm", "playful", "upbeat", "curious", "chill"];
 
 export const CHARACTER_NOTES = {
   pip: "Pip: small and round, orange hoodie, messy dark hair, big eyes; curious and excitable.",

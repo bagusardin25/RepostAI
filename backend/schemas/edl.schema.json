@@ -331,6 +331,6 @@
       }
     },
     "colour": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$" },
-    "soundId": { "type": "string", "pattern": "^(sfx|bed|kit|lib):[A-Za-z0-9_.-]+(:[A-Za-z0-9_.-]+)?$" }
+    "soundId": { "type": "string", "pattern": "^(sfx|bed|kit|lib|ms):[A-Za-z0-9_.-]+(:[A-Za-z0-9_.-]+)?$" }
   }
 }

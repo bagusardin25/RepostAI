@@ -2,9 +2,12 @@
 //   node backend/scripts/make-short.mjs --topic "why cats knock things off tables" --board-only   -> plan + storyboard
 //   node backend/scripts/make-short.mjs --render <id>                                             -> the finished mp4
 //   node backend/scripts/make-short.mjs --script story.txt                                        -> both steps at once
-// Options: --script-text "...", --instructions "...", --skill hype-reel, --platform tiktok|instagram|x.
+// Options: --script-text "...", --instructions "...", --skill hype-reel, --platform tiktok|instagram|x,
+// --narrate (an ElevenLabs narrator reads the lines; needs ELEVENLABS_API_KEY, spends about one credit per character).
+// Music: the MuseScore track for the plan's mood when backend/scripts/make-music-library.mjs has been run, else a code bed.
 // A topic needs Claude: set ANTHROPIC_API_KEY. A script works without.
 // Outputs go to DATA_DIR/shorts/<id>/. It never prints the key and never calls process.exit.
+import "../lib/load-env.js";
 import fs from "node:fs";
 import { planAndBoard, renderShort } from "../pipeline/anim/make-short.js";
 
@@ -24,7 +27,7 @@ async function main() {
   if (!renderId) {
     const scriptFile = option("--script");
     const script = scriptFile ? fs.readFileSync(scriptFile, "utf8") : option("--script-text") ?? "";
-    const planned = await planAndBoard({ topic: option("--topic") ?? "", script, instructions: option("--instructions") ?? "", log });
+    const planned = await planAndBoard({ topic: option("--topic") ?? "", script, instructions: option("--instructions") ?? "", narrate: flag("--narrate"), log });
     id = planned.id;
     log(`id ${planned.id}`);
     if (planned.note) log(planned.note);

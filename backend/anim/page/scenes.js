@@ -68,7 +68,9 @@ function bubble(x, y, mark, k) {
   g.font = `bold 84px ${TOON.FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = mark === '!' ? '#FF4D6D' : '#5B7CFA'; g.fillText(mark, 0, 6);
   g.restore();
 }
-const talking = (u, dur) => u > .25 && u < dur - .3;
+// the mouth moves while the scene's line plays: the narrator's span when there is one, else most of the scene
+let TALK = null;
+const talking = (u, dur) => TALK ? u >= TALK[0] && u <= TALK[1] : u > .25 && u < dur - .3;
 
 // ---------- templates: draw(scene, actors, u = time in scene, t = video time) ----------
 const TEMPLATES = {
@@ -135,6 +137,7 @@ const TEMPLATES = {
 function render(t) {
   g = MAIN; g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.filter = 'none';
   const i = sceneIndex(t), s = SH.scenes[i], a = ACT[i], u = t - s.start;
+  TALK = s.talk ? [s.talk[0] - s.start, s.talk[1] - s.start] : null;   // set from data every frame: render stays pure
   const z = 1 + .035 * sstep(u / a.dur);                   // a slow push-in on every scene
   g.save(); g.translate(W / 2, FLOOR); g.scale(z, z); g.translate(-W / 2, -FLOOR);
   (TOON.BACKDROPS[s.backdrop] || TOON.BACKDROPS.studio)(t, FLOOR);

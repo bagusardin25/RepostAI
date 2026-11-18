@@ -9,6 +9,7 @@ export const SAMPLE_SHORT_PLAN = {
   title: "Why cats push things off tables",
   titleCard: "Your cat is running experiments",
   skillId: "hype-reel",
+  music: "curious",
   scenes: [
     scene({ template: "hook", line: "Your cat is not being rude. It is running an experiment.", seconds: 3.5, poses: ["look", "shrug"], prop: "question" }),
     scene({ line: "Cats test things with their paws to learn how they move.", character: "juno", backdrop: "room", poses: ["think", "point"], prop: "lightbulb", text: "Paw science" }),

@@ -328,7 +328,7 @@ export type ReEditRequest = {
 
 export type SoundSummary = {
   id: string;
-  origin: "code" | "kit" | "library";
+  origin: "code" | "kit" | "library" | "musescore";
   what: string;
   licence: string;
   attributionRequired: boolean;

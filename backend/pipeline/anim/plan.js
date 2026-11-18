@@ -3,7 +3,7 @@ import { callStructured, claudeConfigured, ClaudeError, toClaudeError } from "..
 import { cachedBlock } from "../claude/prompts.js";
 import { wordWeight } from "../edit/words.js";
 import {
-  BACKDROPS, CHARACTER_NOTES, CHARACTERS, LIMITS, PLATFORMS, POSES, PROPS, SHORT_SKILLS, TEMPLATE_NOTES, TEMPLATES,
+  BACKDROPS, CHARACTER_NOTES, CHARACTERS, LIMITS, MUSIC_MOODS, PLATFORMS, POSES, PROPS, SHORT_SKILLS, TEMPLATE_NOTES, TEMPLATES,
 } from "./library.js";
 
 // Animated shorts, step 1 (docs/animated-shorts/PLAN.md): topic or script -> one structured Claude call (planShort)
@@ -132,6 +132,7 @@ export function normalizeShortPlan(raw, { topic = "", planner = "claude" } = {})
     title,
     titleCard,
     skillId: oneOf(raw?.skillId, SHORT_SKILLS, "clean-default"),
+    music: oneOf(raw?.music, MUSIC_MOODS, raw?.skillId === "hype-reel" ? "upbeat" : "calm"),
     durationSec: scenes[scenes.length - 1].end,
     scenes,
     post: normalizeCopy(raw?.post, title),
@@ -172,6 +173,7 @@ export function heuristicShortPlan(script, { topic = "" } = {}) {
     title: trimWords(lines[0], 8, 60),
     titleCard: trimWords(lines[0], LIMITS.titleWords, LIMITS.titleChars),
     skillId: "clean-default",
+    music: "calm",
     scenes: lines.map((line, i) => ({
       template: i === 0 ? "hook" : i === lines.length - 1 ? "outro" : "explain",
       line,
@@ -192,7 +194,7 @@ export function shortSystem() {
   return [
     "You are the RepostAI Director for animated shorts. You write one original 20-30 second vertical cartoon that a creator can post as is on TikTok, Instagram Reels and X, and you never publish anything yourself.",
     "",
-    "How the short is made: you write the script line by line and give every line one scene from a fixed library. Code draws the scenes from your choices; you never describe drawings beyond the fields given. Captions show each line, so the line is what the viewer reads; there is no narrator voice.",
+    "How the short is made: you write the script line by line and give every line one scene from a fixed library. Code draws the scenes from your choices; you never describe drawings beyond the fields given. Captions show each line, and when the creator turns narration on a narrator reads the lines aloud, so write lines that read well and sound natural spoken.",
     "",
     "Rules:",
     "- Original work only. Use only the two library characters below. Never recreate or name-check existing shows, films, games, mascots, brands or their characters, looks or catchphrases. If the topic is about one, explain it with the library characters as original stand-ins and do not claim to be the show.",
@@ -200,6 +202,7 @@ export function shortSystem() {
     "- Lines: plain spoken English unless the topic is in another language, 6-22 words, one idea each, no emoji, no hashtags. Facts must be correct and not overstated; if a claim is uncertain, say so in the line.",
     "- Vary backdrops and poses so consecutive scenes look different; alternate the two characters when it helps the story. Pick props that match the line.",
     "- titleCard: at most 7 words, the reason to keep watching, not a summary.",
+    `- music: the mood of the music bed (${MUSIC_MOODS.join(", ")}); the music is original, made for RepostAI.`,
     "- Post copy: tiktok casual, instagram a little longer with a question for comments, x at most 240 characters. 3-5 relevant hashtags each, no banned or spammy tags.",
     "",
     "Characters:",

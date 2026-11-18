@@ -2,12 +2,15 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { dataRoot } from "../../lib/paths.js";
+import { musicForMood } from "../music/library.js";
+import { runFfmpegIn } from "../edit/run.js";
 import { probeMedia } from "../edit/probe.js";
 import { renderClip } from "../edit/render.js";
 import { makeTempDir, removeTempDir } from "../edit/tmp.js";
 import { makeEditDeps, skillForClip } from "../pack-edit.js";
 import { buildShortEdl } from "./edl.js";
 import { kitBoard, kitCheck, kitFinal, makeKitProject } from "./kit.js";
+import { narrateShort, narrationMuxArgs } from "./narration.js";
 import { planShort } from "./plan.js";
 
 // Animated shorts end to end (docs/animated-shorts/PLAN.md), behind ANIMATED_SHORTS=true:
@@ -48,14 +51,21 @@ function writeJson(file, value) {
  * Step 1: plan and storyboard. `{ topic?, script?, instructions? }` -> `{ id, dir, short, note, usage, storyboard }`.
  * Writes short.json, copy.md and storyboard.jpg into `DATA_DIR/shorts/<id>/`.
  */
-export async function planAndBoard({ topic = "", script = "", instructions = "", id = newShortId(), log = () => {} } = {}) {
+export async function planAndBoard({ topic = "", script = "", instructions = "", narrate = false, id = newShortId(), log = () => {}, narrateImpl = narrateShort } = {}) {
   assertEnabled();
   const dir = path.join(shortsDir(), id);
   fs.mkdirSync(dir, { recursive: true });
   const started = Date.now();
   log("Planning the short…");
-  const { short, note, usage, model } = await planShort({ topic, script, instructions });
+  const planned = await planShort({ topic, script, instructions });
+  const { note, usage, model } = planned;
+  let short = planned.short;
   const planMs = Date.now() - started;
+  if (narrate) {
+    log("Recording the narration with ElevenLabs…");
+    short = await narrateImpl(short, { log: (line) => log(`  ${line}`) });
+    log(`Narrated: ${short.durationSec.toFixed(1)} s, ${short.narration.characters} characters spent.`);
+  }
   writeJson(path.join(dir, "short.json"), short);
   fs.writeFileSync(path.join(dir, "copy.md"), copyMarkdown(short), "utf8");
   log(`Planned ${short.scenes.length} scenes, ${short.durationSec} s, by ${short.planner} in ${(planMs / 1000).toFixed(1)} s.`);
@@ -97,15 +107,22 @@ export async function renderShort({ id, platform = "tiktok", skillId = null, log
 
     t = Date.now();
     log("Adding captions, title, sound and checks…");
-    const source = await probeMedia(anim);
+    let picture = anim;
+    if (short.narration?.lines?.length) {
+      log("Laying the narration under the picture…");
+      picture = path.join(tmp, "animation-voiced.mp4");
+      await runFfmpegIn(tmp, narrationMuxArgs(short, anim, picture), { timeoutMs: 120_000 });
+    }
+    const source = await probeMedia(picture);
+    const musicId = musicForMood(short.music);
     const skill = await skillForClip(skillId ?? short.skillId);
     const deps = makeEditDeps([skill]);
-    const { edl, errors } = buildShortEdl({ short, skill, source, platform, clipId: id, deps });
+    const { edl, errors } = buildShortEdl({ short, skill, source, platform, clipId: id, musicId, deps });
     if (errors.length > 0) throw new Error(`The edit could not be built: ${errors.join("; ")}`);
     writeJson(path.join(dir, "edl.json"), edl);
-    const result = await renderClip({ edl, sourcePath: anim, outDir: dir, baseName: id, title: short.title, deps });
+    const result = await renderClip({ edl, sourcePath: picture, outDir: dir, baseName: id, title: short.title, deps });
     timings.editSec = (Date.now() - t) / 1000;
-    writeJson(path.join(dir, "render-run.json"), { platform, skill: skill.id, timings, kitCheck: frameCheck, checks: result.checks?.status ?? null, notes: result.notes ?? [] });
+    writeJson(path.join(dir, "render-run.json"), { platform, skill: skill.id, music: edl.audio.music?.id ?? null, narrated: Boolean(short.narration), timings, kitCheck: frameCheck, checks: result.checks?.status ?? null, notes: result.notes ?? [] });
     return { id, dir, files: result.files, checks: result.checks, kitCheck: frameCheck, timings, skill: skill.id };
   } finally {
     await removeTempDir(tmp);
