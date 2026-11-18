@@ -1,6 +1,6 @@
 import type { ClipPackage, ContentArtifacts } from "@frontend/lib/api";
 import { formatDuration } from "@frontend/lib/format";
-import { clipTranscript, timedTranscript } from "@frontend/lib/transcript";
+import { clipLines, timedTranscript, type OutputCue } from "@frontend/lib/transcript";
 
 export function isClipReady(status: string) {
   return status === "approved" || status === "edited";
@@ -27,11 +27,12 @@ export function formatClipPost(
     displayHook: string;
     displayCaption: string;
     hashtags: string[];
+    transcriptCues?: OutputCue[] | null;
   },
   transcript = "",
 ) {
   const tags = formatHashtags(clip.hashtags);
-  const spoken = timedTranscript(clipTranscript(transcript, clip.startSec, clip.endSec));
+  const spoken = timedTranscript(clipLines(clip, transcript));
   return [
     `[${clip.platform.toUpperCase()} · ${formatDuration(clip.durationSec)}]`,
     "HOOK:",

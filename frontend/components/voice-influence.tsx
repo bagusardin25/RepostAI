@@ -38,7 +38,7 @@ export function VoiceInfluence({
           </h2>
           <p className="text-xs text-[var(--fg-muted)] leading-relaxed max-w-2xl">
             {skipped
-              ? "Alternative processing picked these clips, so these notes were not applied. The next pack the Mind answers will use them."
+              ? "Alternative processing picked these clips, so these notes were not applied. The next pack the Director plans will use them."
               : steered
                 ? "These notes were used before the moments were chosen."
                 : "Approve, edit, or reject these clips. The next pack will follow what you keep."}

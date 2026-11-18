@@ -12,42 +12,14 @@ export const PLATFORM_CODE: Record<Platform, string> = {
   x: "X",
 };
 
-export const JOB_STAGES = [
-  {
-    key: "fetching_source",
-    label: "Get video",
-    detail: "Downloading the video and reading its captions.",
-  },
-  {
-    key: "analyzing",
-    label: "Pick moments",
-    detail: "Choosing three moments and drafting the posts.",
-  },
-  {
-    key: "clipping",
-    label: "Cut clips",
-    detail: "Cutting the 9:16 files and finishing the drafts.",
-  },
-  {
-    key: "ready",
-    label: "Review",
-    detail: "Approve each clip, then copy or download.",
-  },
-] as const;
-
-export const JOB_STATUS_COPY: Record<string, { label: string; detail: string }> = {
-  queued: { label: "Queued", detail: "Waiting to start this pack." },
-  fetching_source: JOB_STAGES[0],
-  analyzing: JOB_STAGES[1],
-  clipping: JOB_STAGES[2],
-  ready: JOB_STAGES[3],
-  failed: { label: "Failed", detail: "This pack stopped. Retry it, or start a new one." },
-};
-
 export const STATUS_LABEL: Record<string, string> = {
   queued: "Queued",
-  fetching_source: "Getting video",
-  analyzing: "Picking moments",
+  fetching_source: "Reading source",
+  analyzing: "Choosing moments",
+  editing: "Editing",
+  storyboard_review: "Storyboards ready",
+  rendering: "Rendering",
+  checking: "Checking",
   clipping: "Cutting clips",
   ready: "Ready to review",
   completed: "Completed",
@@ -122,9 +94,18 @@ export function packStatus(status: string, pendingReview: number, clipCount: num
 }
 
 export function analyzerLabel(value: string | null | undefined) {
-  if (value === "minds") return "Mind";
-  if (value === "minds_saved") return "Mind (saved answer)";
+  if (value === "claude") return "Chosen by the Director (Claude)";
+  if (value === "claude_saved") return "The Director's saved answer";
   if (value === "fallback") return "Alternative processing";
+  if (value === "minds" || value === "minds_saved") return "Mind (earlier version)";
+  return null;
+}
+
+/** Who planned a clip's edit, in a few words for the clip card. */
+export function plannerLabel(value: string | null | undefined) {
+  if (value === "claude") return "Director";
+  if (value === "claude_saved") return "Saved answer";
+  if (value === "fallback") return "Rule-based";
   return null;
 }
 

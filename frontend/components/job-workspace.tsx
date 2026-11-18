@@ -16,6 +16,7 @@ import {
   getJob,
   retryJob,
   deleteJob,
+  renderJob,
   reviewClip,
   type ClipPackage,
   type ContentArtifacts,
@@ -34,7 +35,9 @@ import {
   summarizeClipDecisions,
 } from "@frontend/lib/content-pack";
 import { analyzerLabel, formatDuration, packStatus, sourceTypeLabel } from "@frontend/lib/format";
-import { clipPlatformLabel } from "@frontend/lib/progress";
+import { ACTIVE_STATUSES, clipPlatformLabel } from "@frontend/lib/progress";
+import { clipEditSignature } from "@frontend/lib/edit-summary";
+import { claudeConfigured, useHealth } from "@frontend/lib/use-health";
 import { ArtifactsPanel } from "@frontend/components/artifacts-panel";
 import { ClipCard, type ClipCardHandle } from "@frontend/components/clip-card";
 import { SelectionMethod } from "@frontend/components/selection-method";
@@ -53,7 +56,11 @@ import {
 } from "@frontend/components/icons";
 
 
-const ACTIVE = new Set(["queued", "fetching_source", "analyzing", "clipping"]);
+const ACTIVE = ACTIVE_STATUSES;
+// A re-edit in storyboard approval mode keeps revision 0; after this long the page stops waiting for it.
+const RE_EDIT_WAIT_MS = 5 * 60 * 1000;
+
+type PendingReEdit = { signature: string; since: number; rev: number };
 
 type PackView = "all" | "video" | "copy";
 
@@ -78,6 +85,11 @@ export function JobWorkspace({ jobId }: { jobId: string }) {
   const [packView, setPackView] = useState<PackView>("all");
   const [stageVisible, setStageVisible] = useState(false);
   const [stageLeaving, setStageLeaving] = useState(false);
+  const [rendering, setRendering] = useState(false);
+  // Re-edits started on this page, by clip id: polled until the clip changes.
+  const pendingRef = useRef(new Map<string, PendingReEdit>());
+  const [pendingIds, setPendingIds] = useState<string[]>([]);
+  const health = useHealth();
   const status = job?.status;
 
   // Keep the progress stage on screen briefly after "ready" so it can finish
@@ -126,6 +138,7 @@ export function JobWorkspace({ jobId }: { jobId: string }) {
         if (cancelled) return;
         setJob(data.job);
         setClips(data.clips);
+        settleReEdits(data.clips);
         setArtifacts(data.artifacts ?? data.job.artifacts ?? null);
         setFollowup(data.followup ?? data.job.followup ?? null);
         setVoiceApplied(data.voiceApplied ?? data.job.voiceApplied ?? null);
@@ -133,10 +146,13 @@ export function JobWorkspace({ jobId }: { jobId: string }) {
         setLineage(data.lineage ?? null);
         setError(null);
         setReconnecting(false);
-        // A ready pack is usable while the Mind's follow-up is still queued, so poll for it slowly.
+        // A ready pack is usable while the Director's follow-up is still queued, so poll for it slowly.
         const waitingFollowup = data.job.status === "ready" && !(data.followup ?? data.job.followup);
+        const clipRendering = data.clips.some((clip) => clip.renderStatus === "rendering");
         if (ACTIVE.has(data.job.status)) {
           timer = setTimeout(() => void load(), 1500);
+        } else if (clipRendering || pendingRef.current.size > 0) {
+          timer = setTimeout(() => void load(), 2000);
         } else if (waitingFollowup) {
           timer = setTimeout(() => void load(), 5000);
         }
@@ -159,6 +175,59 @@ export function JobWorkspace({ jobId }: { jobId: string }) {
       clearTimeout(timer);
     };
   }, [jobId, nonce]);
+
+  /** Ends the wait for each re-edit whose clip changed, and says how it went. */
+  function settleReEdits(next: ClipPackage[]) {
+    const pending = pendingRef.current;
+    if (pending.size === 0) return;
+    let changed = false;
+    for (const [id, wait] of pending) {
+      const clip = next.find((item) => item.id === id);
+      const timedOut = Date.now() - wait.since > RE_EDIT_WAIT_MS;
+      if (!clip) {
+        pending.delete(id);
+        changed = true;
+        continue;
+      }
+      if (clip.renderStatus === "rendering" && !timedOut) continue;
+      const done = clipEditSignature(clip) !== wait.signature;
+      if (!done && !timedOut) continue;
+      pending.delete(id);
+      changed = true;
+      const name = clipPlatformLabel(clip.platform);
+      if (clip.renderStatus === "failed" || (clip.renderError && done)) {
+        toast.error(`The ${name} re-edit failed: ${clip.renderError ?? "unknown error"}`);
+      } else if (timedOut && !done) {
+        toast.info(`The ${name} re-edit is taking long. Reload the page to check it.`);
+      } else if (clip.renderRev > wait.rev) {
+        toast.success(`${name} clip re-edited (version ${clip.renderRev}). Review it again.`);
+      } else {
+        toast.success(`New ${name} storyboard ready. Review it again.`);
+      }
+    }
+    if (changed) setPendingIds([...pending.keys()]);
+  }
+
+  function trackReEdit(clip: ClipPackage) {
+    pendingRef.current.set(clip.id, { signature: clipEditSignature(clip), since: Date.now(), rev: clip.renderRev });
+    setPendingIds([...pendingRef.current.keys()]);
+    // Start polling now: the job itself is "ready" and is not being polled.
+    setNonce((n) => n + 1);
+  }
+
+  async function handleRender() {
+    if (!job) return;
+    setRendering(true);
+    try {
+      await renderJob(job.id);
+      toast.success("Rendering the final videos");
+      setNonce((n) => n + 1);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not start the render");
+    } finally {
+      setRendering(false);
+    }
+  }
 
   async function handleApproveAll() {
     const pendingClips = clips.filter((c) => c.status === "needs_review");
@@ -243,6 +312,13 @@ export function JobWorkspace({ jobId }: { jobId: string }) {
   // the moment a pack turns ready.
   const showReview = clips.length > 0 && !stageVisible;
   const analyzer = analyzerLabel(job.analyzer);
+  const approvalMode = job.status === "storyboard_review";
+  const cardProps = {
+    claudeConfigured: claudeConfigured(health),
+    approvalMode,
+    pendingIds,
+    onReEditStarted: trackReEdit,
+  };
 
   return (
     <div className="space-y-8 max-w-6xl mx-auto">
@@ -382,7 +458,7 @@ export function JobWorkspace({ jobId }: { jobId: string }) {
                   type="button"
                   onClick={() => void handleApproveAll()}
                   disabled={batchBusy}
-                  className="btn btn-primary btn-xs"
+                  className={`btn btn-xs ${approvalMode ? "btn-ghost" : "btn-primary"}`}
                 >
                   <span>{batchBusy ? "Approving…" : `Approve all remaining (${waitingCount})`}</span>
                 </button>
@@ -416,11 +492,34 @@ export function JobWorkspace({ jobId }: { jobId: string }) {
         </section>
       ) : null}
 
-      {showReview && packView !== "copy" ? <ClipGrid clips={clips} lineage={lineage} transcript={job.transcript} onChange={setClips} /> : null}
+      {showReview && packView !== "copy" ? <ClipGrid clips={clips} lineage={lineage} transcript={job.transcript} onChange={setClips} {...cardProps} /> : null}
 
       {artifacts && packView !== "video" ? <ArtifactsPanel artifacts={artifacts} /> : null}
 
-      {showReview && packView === "copy" ? <ClipGrid clips={clips} lineage={lineage} transcript={job.transcript} onChange={setClips} /> : null}
+      {showReview && packView === "copy" ? <ClipGrid clips={clips} lineage={lineage} transcript={job.transcript} onChange={setClips} {...cardProps} /> : null}
+
+      {approvalMode && clips.length > 0 ? (
+        <section className="sticky bottom-3 z-30 panel px-4 py-3 sm:p-5 shadow-lg" aria-labelledby="storyboards-title">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0 space-y-1">
+              <h2 id="storyboards-title" className="section-title">
+                Storyboards ready
+              </h2>
+              <p className="hidden text-xs text-[var(--fg-muted)] leading-relaxed sm:block">
+                Check each storyboard and re-edit any clip that needs it. Nothing is rendered until you say so.
+              </p>
+            </div>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm shrink-0"
+              disabled={rendering || pendingIds.length > 0}
+              onClick={() => void handleRender()}
+            >
+              {rendering ? "Starting…" : pendingIds.length > 0 ? "Wait for the re-edit…" : "Render final videos"}
+            </button>
+          </div>
+        </section>
+      ) : null}
 
       {artifacts && packView === "video" ? (
         <details className="disclosure">
@@ -489,7 +588,7 @@ export function JobWorkspace({ jobId }: { jobId: string }) {
             </span>
           </summary>
           <div className="px-1 pb-6 space-y-4 border-t border-[var(--border)] pt-5">
-            <SelectionMethod analyzer={job.analyzer} status={job.status} />
+            <SelectionMethod analyzer={job.analyzer} analyzerNote={job.analyzerNote} status={job.status} />
 
             {followup && (
               <aside className="cell p-4 space-y-1.5">
@@ -499,7 +598,7 @@ export function JobWorkspace({ jobId }: { jobId: string }) {
               </aside>
             )}
 
-            {(job.status === "ready" || job.status === "clipping" || voiceSteered) && (
+            {(job.status === "ready" || job.status === "storyboard_review" || voiceSteered) && (
               <VoiceInfluence
                 steered={voiceSteered}
                 usedForPicks={job.analyzer !== "fallback"}
@@ -615,11 +714,19 @@ function ClipGrid({
   lineage,
   transcript,
   onChange,
+  claudeConfigured,
+  approvalMode,
+  pendingIds,
+  onReEditStarted,
 }: {
   clips: ClipPackage[];
   lineage: JobLineage | null;
   transcript: string;
   onChange: Dispatch<SetStateAction<ClipPackage[]>>;
+  claudeConfigured: boolean;
+  approvalMode: boolean;
+  pendingIds: string[];
+  onReEditStarted: (clip: ClipPackage) => void;
 }) {
   const handles = useRef(new Map<string, ClipCardHandle>());
 
@@ -676,6 +783,10 @@ function ClipGrid({
               transcript={transcript}
               previousHook={prior && !prior.first ? prior.previousHook : null}
               previousNote={prior && !prior.first ? prior.previousNote : null}
+              claudeConfigured={claudeConfigured}
+              approvalMode={approvalMode}
+              reEditPending={pendingIds.includes(clip.id)}
+              onReEditStarted={onReEditStarted}
               onChange={(next) =>
                 onChange((current) => current.map((item) => (item.id === next.id ? next : item)))
               }

@@ -176,7 +176,7 @@ export function LandingContent() {
                 Your edits shape the next pack
               </h2>
               <p className="leading-relaxed text-[var(--fg-muted)]">
-                Approve a clip, rewrite its hook, or reject it with a note. The Mind keeps those decisions and starts the
+                Approve a clip, rewrite its hook, or reject it with a note. The Director keeps those decisions and starts the
                 next pack from them. The{" "}
                 <Link href="/voice" className="underline underline-offset-4 hover:text-[var(--fg-bright)]">
                   Style page
@@ -193,7 +193,7 @@ export function LandingContent() {
                 <div className="border-t border-[var(--border-strong)] pt-4">
                   <dt className="font-semibold text-[var(--fg-bright)]">Chat</dt>
                   <dd className="mt-1 text-[var(--fg-muted)]">
-                    Ask the Mind about a pack in the app, or on Telegram once you connect it.
+                    Ask the Director about a pack on its page in the app. It runs on Claude.
                   </dd>
                 </div>
               </dl>
@@ -238,9 +238,9 @@ export function LandingContent() {
         <div className="site-wrap flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <p>RepostAI · MIT licence · Made for Creative Minds Jam #1</p>
           <p className="flex gap-5">
-            <a href="https://hellominds.ai" target="_blank" rel="noreferrer" className="text-[var(--fg-muted)] hover:text-[var(--fg-bright)]">
-              Built on Minds
-            </a>
+            <Link href="/director" className="text-[var(--fg-muted)] hover:text-[var(--fg-bright)]">
+              Director powered by Claude
+            </Link>
             <a href={REPO_URL} target="_blank" rel="noreferrer" className="text-[var(--fg-muted)] hover:text-[var(--fg-bright)]">
               GitHub
             </a>
@@ -270,7 +270,7 @@ function PackRow({ name, format, sample }: { name: string; format: React.ReactNo
   );
 }
 
-/** A static picture of one review: what the Mind sees when you edit a clip. */
+/** A static picture of one review: what the Director sees when you edit a clip. */
 function ReviewExample() {
   return (
     <div className="space-y-3 lg:col-span-6 lg:col-start-7" role="img" aria-label="Example review: a Reels hook rewritten, a note for next time, and the next pack opening on the point">

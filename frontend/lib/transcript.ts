@@ -58,3 +58,24 @@ export function formatSrt(lines: ClipLine[]) {
     .map((line, index) => `${index + 1}\n${srtTime(line.startSec)} --> ${srtTime(line.endSec)}\n${line.text}\n`)
     .join("\n");
 }
+
+/** Caption cues of an edited clip, already in output time (start/end seconds from the first frame). */
+export type OutputCue = { start: number; end: number; text: string };
+
+export function cuesToLines(cues: OutputCue[]): ClipLine[] {
+  return cues
+    .filter((cue) => cue.text.trim())
+    .map((cue) => ({ startSec: cue.start, endSec: cue.end, text: cue.text.trim() }));
+}
+
+/**
+ * The spoken lines of a clip. An edited clip carries its own output-time cues, because jump cuts move
+ * every timestamp; a clip cut by the old pipeline falls back to the pack transcript inside its window.
+ */
+export function clipLines(
+  clip: { startSec: number; endSec: number; transcriptCues?: OutputCue[] | null },
+  transcript = "",
+): ClipLine[] {
+  if (clip.transcriptCues && clip.transcriptCues.length > 0) return cuesToLines(clip.transcriptCues);
+  return clipTranscript(transcript, clip.startSec, clip.endSec);
+}

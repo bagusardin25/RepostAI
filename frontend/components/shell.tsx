@@ -36,21 +36,25 @@ function ShellContent({ children }: { children: React.ReactNode }) {
 
       <header className="site-header sticky top-0 z-40 w-full">
         <div className="site-wrap flex min-h-[var(--header-h)] items-center gap-2 sm:gap-3">
-          <div className="flex min-w-0 flex-1 items-center gap-3 sm:gap-6">
+          <div className="flex min-w-0 flex-1 items-center gap-1 sm:gap-6">
             <BrandMark
               href="/"
               current={pathname === "/"}
+              compact
             />
 
-            <nav aria-label="Primary" className="flex min-w-0 items-center gap-1 overflow-x-auto">
+            <nav aria-label="Primary" className="flex min-w-0 items-center gap-0.5 p-1 sm:gap-1 overflow-x-auto overflow-y-hidden">
               <NavLink href="/desk" active={pathname === "/desk" || pathname.startsWith("/jobs")}>
                 Desk
               </NavLink>
               <NavLink href="/voice" active={pathname.startsWith("/voice")}>
                 Style
               </NavLink>
-              <NavLink href="/mind" active={pathname.startsWith("/mind")}>
-                Mind
+              <NavLink href="/skills" active={pathname.startsWith("/skills")}>
+                Skills
+              </NavLink>
+              <NavLink href="/director" active={pathname.startsWith("/director") || pathname.startsWith("/mind")}>
+                Director
               </NavLink>
             </nav>
           </div>
@@ -79,14 +83,9 @@ function ShellContent({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="flex items-center gap-4">
-            <a
-              href="https://hellominds.ai"
-              target="_blank"
-              rel="noreferrer"
-              className="text-[var(--fg-muted)] hover:text-[var(--fg-bright)] transition-colors"
-            >
-              Built on Minds
-            </a>
+            <Link href="/director" className="text-[var(--fg-muted)] hover:text-[var(--fg-bright)] transition-colors">
+              Director powered by Claude
+            </Link>
           </div>
         </div>
       </footer>
@@ -107,7 +106,7 @@ function NavLink({
     <Link
       href={href}
       aria-current={active ? "page" : undefined}
-      className={`chip transition-all duration-200 ${active ? "is-active font-medium scale-[1.02]" : "hover:text-[var(--fg)]"}`}
+      className={`chip !px-2 sm:!px-3 transition-all duration-200 ${active ? "is-active font-medium scale-[1.02]" : "hover:text-[var(--fg)]"}`}
     >
       {children}
     </Link>

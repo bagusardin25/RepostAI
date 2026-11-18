@@ -11,6 +11,8 @@ All `/api/*` requests are proxied to the backend at `:4000` via Next.js rewrites
 | `/` | Desk | Ingest form (YouTube URL, file upload, fixture demo) + job feed |
 | `/jobs/[id]` | Job Workspace | Three clip packages with 9:16 video player, caption editor, review actions |
 | `/voice` | Voice Memory | Learned creator preferences, edit ledger, platform-specific style notes |
+| `/skills` | Skills | Edit styles: list, settings grouped by pacing/framing/zoom/captions/hook/grade/audio, duplicate into a user skill, delete user skills |
+| `/director` | Director | Claude status, style memory (rules, next-pack notes, skill preferences), conversation, recent calls. `/mind` redirects here |
 
 ## Structure
 
@@ -45,7 +47,10 @@ frontend/
 
 - Auto-polling when jobs are processing (2s for job list, 1.5s for workspace)
 - Dark/light/system theme toggle
-- Health status indicators in header (db, ffmpeg, minds)
+- Health status dialog in header (Claude, ffmpeg version and missing filters, video-kit, skills, db)
+- Edit style picker on the desk (Auto or a skill, remembered per browser)
+- Clip cards play the rendered edit (burned title, no doubled overlay), show skill, planner, edit chips, checks and storyboard, offer .srt/.ass/credits downloads and a re-edit form
+- Storyboard approval mode: storyboards instead of video, then "Render final videos"
 - Drag-and-drop video upload
 - Character limit enforcement per platform
 - Batch approve all clips

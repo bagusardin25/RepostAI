@@ -1,7 +1,35 @@
+export type Analyzer = "claude" | "claude_saved" | "fallback" | "minds" | "minds_saved" | null;
+
+export type JobStatus =
+  | "queued"
+  | "fetching_source"
+  | "analyzing"
+  | "editing"
+  | "storyboard_review"
+  | "rendering"
+  | "checking"
+  | "ready"
+  | "failed"
+  | "clipping";
+
+export type ProgressStep =
+  | "captions"
+  | "download"
+  | "probe"
+  | "frames"
+  | "director"
+  | "fallback_plan"
+  | "audio"
+  | "edit_plan"
+  | "edl"
+  | "storyboard"
+  | "render"
+  | "checks";
+
 /** Live step data the backend keeps while a pack is processing (null once done). */
 export type JobProgress = {
   stage?: string;
-  step?: "captions" | "download" | "mind" | "recipes" | "cutting";
+  step?: ProgressStep;
   stageStartedAt?: number;
   updatedAt?: number;
   serverNow?: number;
@@ -19,7 +47,13 @@ export type JobSummary = {
   durationSec: number | null;
   status: string;
   error: string | null;
-  analyzer: "minds" | "minds_saved" | "fallback" | null;
+  analyzer: Analyzer;
+  /** Why the Director was not used, or what it reported (for example a fallback reason). */
+  analyzerNote?: string | null;
+  /** The edit style chosen when the pack started; null means the Director picks per clip. */
+  skillId?: string | null;
+  /** The pack waits for the creator to approve storyboards before rendering. */
+  storyboardApproval?: boolean;
   createdAt: number;
   updatedAt?: number;
   hasTranscript: boolean;
@@ -54,37 +88,6 @@ export type VoiceScore = {
   editRate: number;
   rejectRate: number;
   sampleSize: number;
-};
-
-export type MindMessage = {
-  fingerprint: string;
-  messageId: string;
-  text: string;
-  createdAt: string | null;
-  fromMind: boolean;
-  senderName: string;
-};
-
-export type MindDesk = {
-  configured: boolean;
-  ok: boolean;
-  alias: string;
-  error?: string;
-  mind: {
-    mindId: string;
-    name: string | null;
-    email: string | null;
-    isEnabled?: boolean;
-    hasTelegram: boolean;
-    telegramBotId: string | null;
-    walletAddress: string | null;
-    chain: string | null;
-    cognition?: number | null;
-    species?: string | null;
-  } | null;
-  circle: Array<{ email?: string; name?: string; isSteward?: boolean }>;
-  equippedSkills: Array<{ skillId: string; name?: string; description?: string }>;
-  bazaarSkills: Array<{ skillId: string; name: string; description?: string; equippedCount?: number }>;
 };
 
 export type WatchState = {
@@ -127,6 +130,7 @@ export type JobLineage = {
 
 export type JobDetail = JobSummary & {
   transcript: string;
+  sourceKind?: string | null;
   followup?: FollowUp | null;
   artifacts?: ContentArtifacts | null;
   voiceApplied?: VoiceApplied | null;
@@ -149,6 +153,204 @@ export type ClipPackage = {
   videoUrl: string | null;
   displayCaption: string;
   displayHook: string;
+  /** The hook as the creator saved it in review (null when unchanged). */
+  editedHook?: string | null;
+  editedCaption?: string | null;
+  skillId: string | null;
+  skillName: string | null;
+  skillReason: string | null;
+  planner: Planner;
+  renderStatus: RenderStatus;
+  renderError: string | null;
+  renderRev: number;
+  /** The title burned into the video (the hook as it was when the clip was edited). */
+  titleCard: string | null;
+  /** The title is part of the video, so the preview must not draw it again. */
+  hookBurned: boolean;
+  edit: EditSummary | null;
+  checks: ClipChecks | null;
+  assets: ClipAssets;
+  /** Output-time caption lines of an edited clip (jump cuts move every timestamp). */
+  transcriptCues: Array<{ start: number; end: number; text: string }> | null;
+  storyboardTiles: Array<{ t: number; segment: string }> | null;
+};
+
+export type Planner = "claude" | "claude_saved" | "fallback" | null;
+
+/**
+ * skipped = no render possible (no source video or no ffmpeg); legacy = cut by the old pipeline.
+ * A safe or plain render is "ready", with checks.renderMode saying so.
+ */
+export type RenderStatus = "pending" | "rendering" | "storyboard" | "ready" | "failed" | "skipped" | "legacy";
+
+export type EditSummary = {
+  durationSec: number;
+  windowSec: number;
+  removedSec: number;
+  cuts: number;
+  wordsRemoved: number;
+  reframeMode: "subject" | "center" | "fit-blur";
+  zooms: number;
+  transitions: Partial<Record<"fade" | "flash" | "zoom" | "whip", number>>;
+  subtitleEffect: "karaoke" | "pop" | "fill" | "line" | null;
+  emphasisWords: number;
+  hook: boolean;
+  grade: string;
+  lut: boolean;
+  sfx: number;
+  music: string | null;
+  loudnessLufs: number;
+  notes: string[];
+};
+
+export type CheckStatus = "pass" | "warn" | "fail";
+
+export type ClipChecks = {
+  status: CheckStatus;
+  renderMode: "full" | "safe" | "plain";
+  items: Array<{ id: string; status: CheckStatus | "skipped"; message: string }>;
+};
+
+export type ClipAssets = {
+  srtUrl: string | null;
+  assUrl: string | null;
+  storyboardUrl: string | null;
+  checksUrl: string | null;
+  creditsUrl: string | null;
+  edlUrl: string | null;
+};
+
+export type SkillSummary = {
+  id: string;
+  name: string;
+  description: string;
+  version: string;
+  tags: string[];
+  bestFor: string[];
+  source: "builtin" | "user";
+  overridesBuiltin: boolean;
+  extends: string | null;
+  valid: boolean;
+};
+
+export type SkillPreset = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+export type SkillDetail = SkillSummary & {
+  body: string;
+  preset: SkillPreset;
+  rawPreset: SkillPreset;
+  assets: string[];
+};
+
+/** A skill folder that failed to load, as the registry reports it. */
+export type SkillLoadError = { dir?: string; error: string } | string;
+
+export type SaveSkillInput = {
+  id: string;
+  name: string;
+  description: string;
+  version?: string;
+  tags?: string[];
+  bestFor?: string[];
+  body: string;
+  preset: SkillPreset;
+  override?: boolean;
+};
+
+export type MemoryRule = {
+  id: string;
+  text: string;
+  kind: "keep" | "avoid";
+  platform: "all" | "tiktok" | "instagram" | "x";
+  scope: string;
+  evidence: number;
+  source: "claude" | "manual";
+};
+
+export type StyleMemoryView = {
+  version: number;
+  updatedAt: number | null;
+  source: "claude" | "manual" | null;
+  rules: MemoryRule[];
+  skillPreferences: Array<{ skillId: string; platform: string; weight: number; reason: string }>;
+  summary: string;
+  changes: string[];
+};
+
+export type DirectorStatus = {
+  configured: boolean;
+  ok: boolean;
+  model: string;
+  fallbacks: boolean;
+  error: string | null;
+  efforts: Record<"plan" | "edit" | "drafts" | "distill" | "followUp" | "chat", string>;
+  tenets: string[];
+  memory: StyleMemoryView;
+  usage24h: { calls: number; inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheHitRatio: number };
+};
+
+export type DirectorMessage = {
+  id: string;
+  role: "user" | "director" | "event";
+  kind: "chat" | "follow_up" | "memory_update" | "pack_event";
+  text: string;
+  jobId: string | null;
+  createdAt: number;
+  error?: string | null;
+};
+
+export type DirectorCall = {
+  id: string;
+  task: string;
+  model: string | null;
+  effort: string | null;
+  ok: boolean;
+  stopReason: string | null;
+  errorKind: string | null;
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheCreationTokens: number;
+  ms: number;
+  createdAt: number;
+  jobId?: string | null;
+};
+
+export type MemoryVersion = { version: number; createdAt: number; source: string | null; ruleCount: number };
+
+export type ReEditRequest = {
+  skillId?: string;
+  tweaks?: Record<string, unknown>;
+  hook?: string;
+  instructions?: string;
+  replan?: boolean;
+};
+
+export type SoundSummary = {
+  id: string;
+  origin: "code" | "kit" | "library";
+  what: string;
+  licence: string;
+  attributionRequired: boolean;
+  author: string;
+  source: string | null;
+};
+
+export type Health = {
+  ok: boolean;
+  db: boolean;
+  ports?: { frontend: number; backend: number };
+  ffmpeg: {
+    available: boolean;
+    path?: string | null;
+    version?: string | null;
+    filters?: string[] | Record<string, boolean>;
+    missing?: string[];
+    note?: string;
+  };
+  claude: { configured: boolean; ok: boolean; model: string; fallbacks: boolean; error: string | null };
+  videoKit: { configured: boolean; ok: boolean; dir: string | null };
+  skills: { count: number; builtin: number; user: number; errors: SkillLoadError[] };
 };
 
 export type VoicePayload = {
@@ -209,14 +411,21 @@ async function parse<T>(res: Promise<Response> | Response): Promise<T> {
   return data;
 }
 
+function jsonInit(method: string, body: unknown): RequestInit {
+  return { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+}
+
 export function createJob(
-  body: { youtubeUrl?: string; fixture?: boolean; file?: File },
+  body: { youtubeUrl?: string; fixture?: boolean; file?: File; skillId?: string | null },
   options: { onUploadProgress?: (loaded: number, total: number) => void } = {},
 ) {
+  // No skillId means Auto: the Director picks a skill per clip.
+  const skillId = body.skillId || undefined;
   if (body.file) {
     const form = new FormData();
     if (body.youtubeUrl) form.set("youtubeUrl", body.youtubeUrl);
     if (body.fixture) form.set("fixture", "true");
+    if (skillId) form.set("skillId", skillId);
     form.set("file", body.file);
     return uploadForm<{ job: JobSummary }>(apiUrl("/api/jobs"), form, options.onUploadProgress);
   }
@@ -228,6 +437,7 @@ export function createJob(
       body: JSON.stringify({
         youtubeUrl: body.youtubeUrl,
         fixture: body.fixture,
+        skillId,
       }),
     }),
   );
@@ -326,51 +536,11 @@ export function reviewClip(
   id: string,
   body: { action: "approve" | "reject" | "edit"; caption?: string; hook?: string; note?: string },
 ) {
-  return parse<{ clip: ClipPackage }>(
-    fetch(apiUrl(`/api/clips/${id}/review`), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    }),
-  );
+  return parse<{ clip: ClipPackage }>(fetch(apiUrl(`/api/clips/${id}/review`), jsonInit("POST", body)));
 }
 
 export function getVoice() {
   return parse<VoicePayload>(fetch(apiUrl("/api/voice")));
-}
-
-export function getMindDesk() {
-  return parse<MindDesk>(fetch(apiUrl("/api/mind")));
-}
-
-export function getMindHistory(limit = 40) {
-  return parse<{ alias: string; messages: MindMessage[] }>(
-    fetch(apiUrl(`/api/mind/history?limit=${limit}`)),
-  );
-}
-
-export function seedMindTenets() {
-  return parse<{ ok: boolean; alias: string }>(fetch(apiUrl("/api/mind/tenets"), { method: "POST" }));
-}
-
-export function sendMindMessage(text: string) {
-  return parse<{ ok: boolean; alias: string }>(
-    fetch(apiUrl("/api/mind/messages"), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text }),
-    }),
-  );
-}
-
-export function equipMindSkill(skillId: string) {
-  return parse<{ ok: boolean }>(
-    fetch(apiUrl("/api/mind/skills"), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ skillId }),
-    }),
-  );
 }
 
 export function getWatch() {
@@ -396,18 +566,82 @@ export function pollWatch() {
 }
 
 export function getHealth() {
-  return parse<{
-    ok: boolean;
-    db: boolean;
-    ffmpeg: { available: boolean };
-    minds: {
-      configured: boolean;
-      ok: boolean;
-      isEnabled?: boolean;
-      hasTelegram?: boolean;
-      cognition?: number | null;
-    };
-  }>(fetch(apiUrl("/api/health")));
+  return parse<Health>(fetch(apiUrl("/api/health")));
+}
+
+// --- Re-edit and storyboards ---
+
+export function reEditClip(id: string, body: ReEditRequest) {
+  return parse<{ clip: ClipPackage }>(fetch(apiUrl(`/api/clips/${id}/re-edit`), jsonInit("POST", body)));
+}
+
+export function getClipEdl(id: string) {
+  return parse<{ edl: Record<string, unknown>; summary: EditSummary }>(fetch(apiUrl(`/api/clips/${id}/edl`)));
+}
+
+/** The creator approved the storyboards: render the final videos. */
+export function renderJob(id: string) {
+  return parse<{ ok: boolean }>(fetch(apiUrl(`/api/jobs/${id}/render`), { method: "POST" }));
+}
+
+// --- Skills ---
+
+export function listSkills() {
+  return parse<{ skills: SkillSummary[]; defaultSkillId: string; errors: SkillLoadError[] }>(
+    fetch(apiUrl("/api/skills")),
+  );
+}
+
+export function getSkill(id: string) {
+  return parse<{ skill: SkillDetail }>(fetch(apiUrl(`/api/skills/${encodeURIComponent(id)}`)));
+}
+
+export function saveSkill(input: SaveSkillInput) {
+  return parse<{ skill: SkillDetail }>(fetch(apiUrl("/api/skills"), jsonInit("POST", input)));
+}
+
+export function deleteSkill(id: string) {
+  return parse<{ deleted: boolean; restoredBuiltin: boolean }>(
+    fetch(apiUrl(`/api/skills/${encodeURIComponent(id)}`), { method: "DELETE" }),
+  );
+}
+
+export function listSounds() {
+  return parse<{ sounds: SoundSummary[] }>(fetch(apiUrl("/api/sounds")));
+}
+
+// --- Director ---
+
+export function getDirector() {
+  return parse<DirectorStatus>(fetch(apiUrl("/api/director")));
+}
+
+export function getDirectorHistory(limit = 40) {
+  return parse<{ messages: DirectorMessage[] }>(fetch(apiUrl(`/api/director/history?limit=${limit}`)));
+}
+
+export function sendDirectorMessage(text: string) {
+  return parse<{ ok: boolean; queued: boolean; messageId: string }>(
+    fetch(apiUrl("/api/director/messages"), jsonInit("POST", { text })),
+  );
+}
+
+export function getDirectorMemory() {
+  return parse<{ memory: StyleMemoryView; versions: MemoryVersion[] }>(fetch(apiUrl("/api/director/memory")));
+}
+
+export function addDirectorRule(rule: { text: string; kind: MemoryRule["kind"]; platform: MemoryRule["platform"]; scope: string }) {
+  return parse<{ memory: StyleMemoryView }>(fetch(apiUrl("/api/director/rules"), jsonInit("POST", rule)));
+}
+
+export function deleteDirectorRule(id: string) {
+  return parse<{ memory: StyleMemoryView }>(
+    fetch(apiUrl(`/api/director/rules/${encodeURIComponent(id)}`), { method: "DELETE" }),
+  );
+}
+
+export function getDirectorCalls(limit = 20) {
+  return parse<{ calls: DirectorCall[] }>(fetch(apiUrl(`/api/director/calls?limit=${limit}`)));
 }
 
 export function formatTimecode(sec: number) {
