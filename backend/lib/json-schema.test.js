@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { SAMPLE_SHORT_PLAN } from "../pipeline/anim/test-fixtures.js";
 import { validate } from "./json-schema.js";
 
 const schemasDir = new URL("../schemas/", import.meta.url);
@@ -347,6 +348,7 @@ const examples = {
   "claude/drafts.schema.json": draftsExample,
   "claude/follow-up.schema.json": followUpExample,
   "claude/style-memory.schema.json": styleMemoryExample,
+  "claude/short-plan.schema.json": SAMPLE_SHORT_PLAN,
 };
 
 function listSchemaFiles() {
@@ -366,8 +368,8 @@ function listSchemaFiles() {
 describe("json-schema validator: every schema in backend/schemas", () => {
   const files = listSchemaFiles();
 
-  it("finds the nine schemas and has an example for each", () => {
-    assert.equal(files.length, 9);
+  it("finds the ten schemas and has an example for each", () => {
+    assert.equal(files.length, 10);
     assert.deepEqual([...files].sort(), Object.keys(examples).sort());
   });
 

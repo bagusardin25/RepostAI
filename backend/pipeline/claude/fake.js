@@ -12,6 +12,7 @@ export const FAKE_TASK_BY_SCHEMA_TITLE = {
   EditPlan: "planEdits",
   StyleMemory: "distillStyle",
   FollowUp: "writeFollowUp",
+  ShortPlan: "planShort",
 };
 
 export const DEFAULT_FAKE_USAGE = Object.freeze({

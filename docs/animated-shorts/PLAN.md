@@ -1,6 +1,6 @@
 # Animated shorts — plan
 
-2026-11-18. Status: **draft, waiting for the user's yes.** Nothing is built yet.
+2026-11-18. Status: **approved; 2D prototype built** (see "Prototype results" at the end).
 
 ## What it is
 
@@ -86,3 +86,32 @@ A re-edit is one more call. No call writes code, which keeps it fast and cheap.
 - The desk tab, API route and re-edit (next step above).
 - Narration. The first version is captions + music + sound effects, the usual style for repostable explainers. A voice can come later.
 - 3D. The plan format already has `renderer: "canvas" | "blender"`; the Blender templates are the follow-up.
+
+## Prototype results (2026-11-18)
+
+Built behind `ANIMATED_SHORTS=true`:
+
+- `backend/pipeline/anim/`: `library.js` (the names Claude may pick), `plan.js` (`planShort`, normalizer, rule-based plan), `kit.js` (temp video-kit folder, `board`, `check`, `final`), `edl.js` (EDL bridge), `make-short.js` (the two steps), `anim.test.js` (22 tests).
+- `backend/anim/page/`: `toon.js` (Pip, Juno, poses, 12 props, 5 backdrops) and `scenes.js` (the 5 templates). Both are pure functions of t.
+- `backend/schemas/claude/short-plan.schema.json`, and the `planShort` task in `claude/config.js`.
+- The command: `backend/scripts/make-short.mjs`.
+
+Live run on the topic "Why do cats knock things off tables?", with Claude, the 1080×1920 output, `educational-explainer` chosen by Claude:
+
+| Step | Measured |
+|---|---|
+| `planShort` (Opus 5.5, effort high) | 1 call, 24.2 s: 37 input tokens, 3,101 cache-write, 2,267 output |
+| Storyboard | about 8 s |
+| Frame check (every 2nd frame) | about 2 s |
+| Drawing 894 frames | 27.3 s |
+| Edit engine (captions, title, sound, loudness, checks) | 12.9 s |
+| **Total** | **about 80 s** for a 29.8 s short; loudness −14.0 LUFS |
+
+A second short reads the 3.1k-token system prompt from the cache, so it costs about 2.3k output tokens.
+
+Known gaps:
+
+- The edit engine skips its loudness, silence and clipping checks, because the drawn source has no sound. The music and effects are added afterwards. The loudness was measured by hand.
+- The kit's frame check reports the cartoon pop-ins (props, bubbles, labels) as "jumps". They are deliberate; the report is kept in `render-run.json`.
+- In `compare` the left side is always the "bad" side, so Claude has to phrase both sides to fit that.
+- Not built yet: the desk tab, the API route and re-edit, narration, 3D.

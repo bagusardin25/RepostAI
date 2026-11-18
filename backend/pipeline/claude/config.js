@@ -2,7 +2,7 @@
 
 export const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 
-export const TASK_NAMES = ["planPack", "writeDrafts", "planEdits", "distillStyle", "writeFollowUp", "chatReply"];
+export const TASK_NAMES = ["planPack", "writeDrafts", "planEdits", "distillStyle", "writeFollowUp", "chatReply", "planShort"];
 
 const DEFAULT_MODEL = "claude-opus-5-5";
 const DEFAULT_PARALLEL = 3;
@@ -61,6 +61,8 @@ export function claudeConfig(env = process.env) {
         timeoutMs: 120_000,
         waitMs: null,
       },
+      // Animated shorts (docs/animated-shorts/PLAN.md): script, scenes and post copy in one call.
+      planShort: { effort: plan, maxTokens: 16_000, timeoutMs: 180_000, waitMs: 240_000 },
     },
   };
 }
