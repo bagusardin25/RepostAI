@@ -1171,9 +1171,9 @@ Requested by the orchestrator on 2026-11-18 (the user approved live tests throug
 
 - File: `backend/scripts/live-claude-smoke.mjs`. It is not a `*.test.js` file, so the default suite never loads it. `package.json` gets `"smoke:claude": "node backend/scripts/live-claude-smoke.mjs"` (2A).
 - Opt-in: it does nothing unless `LIVE_CLAUDE=1` is set or `--live` is passed; otherwise it prints `Live Claude smoke test: set LIVE_CLAUDE=1 or pass --live (this spends API credit).` and sets `process.exitCode = 2`. `--dry` builds every request (frames included) and prints the planned calls with the byte size of each request, with no client constructed and no network.
-- Run (runner 3 / 5), from `G:\RepostAI`:
+- Run (runner 3 / 5), from the repository root, with the key in the environment:
   ```
-  node backend/scripts/live-claude-smoke.mjs --live
+  ANTHROPIC_API_KEY=... node backend/scripts/live-claude-smoke.mjs --live
   ```
   Without the key it prints `ANTHROPIC_API_KEY is not set; run it through the key launcher.` and exits 2 before any request.
 - Secrets: it never prints, logs or writes the key, request headers or any environment value; every error message passes through `redact()` which replaces `/sk-ant-[A-Za-z0-9_-]+/g` with `[redacted]` and drops `headers` from error objects. It writes nothing to `.env*` and nothing under the repo except what `--out` names.

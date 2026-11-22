@@ -11,7 +11,7 @@ import {
 } from "../db/client.js";
 import { copyFixtureVideo, ffmpegAvailable, probeDurationSec } from "./ffmpeg.js";
 import { FIXTURE_DURATION_SEC, FIXTURE_TITLE, FIXTURE_TRANSCRIPT } from "./fixture.js";
-import { directorConfigured, directorFollowUp, directorPlanPack, directorWriteDrafts } from "./claude/director.js";
+import { directorFollowUp, directorPlanPack, directorPlans, directorWriteDrafts } from "./claude/director.js";
 import { ensureDataDirs, sourcesDir, uploadsDir } from "../lib/paths.js";
 import { fallbackArtifacts } from "./artifacts.js";
 import { extractFrames } from "./edit/frames.js";
@@ -246,7 +246,7 @@ async function planPack(job, source, { canRender, media }) {
       sandbox: job.sandbox,
     };
     // Each task has its own output schema, hence its own cache entry: they share nothing, so they run together.
-    setProgress(jobId, { step: directorConfigured({ sandbox: job.sandbox }) ? "director" : "fallback_plan" });
+    setProgress(jobId, { step: directorPlans({ sandbox: job.sandbox }) ? "director" : "fallback_plan" });
     [pack, drafts] = await Promise.all([
       directorPlanPack({ ...shared, skillId: job.skillId ?? null, frames }),
       directorWriteDrafts(shared),

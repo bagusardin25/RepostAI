@@ -85,7 +85,7 @@ For each clip in `<data>/clips/`: `<clipId>.v<rev>.mp4`, `.srt`, `.ass`, `.story
 | `GET` | `/api/voice` | Voice memory + edit history |
 | `GET` | `/api/media/:kind/:file` | Serve files (clips/sources/uploads) with the right content type |
 
-There is no `/api/mind`; it answers `404`.
+There is no `/api/mind`; it answers `404`. With `MINDS_BUILDER_API_KEY` the Director page talks to the Mind through `/api/director` (`provider: "minds"`), and `/api/health` reports the Mind under `minds`.
 
 ## Database
 

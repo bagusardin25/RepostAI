@@ -8,6 +8,9 @@ importers:
 
   .:
     dependencies:
+      '@animocabrands/minds-client-lib':
+        specifier: ^0.1.7
+        version: 0.1.7
       '@anthropic-ai/sdk':
         specifier: ^1.10.0
         version: 1.10.0
@@ -66,6 +69,10 @@ packages:
   '@alloc/quick-lru@5.2.0':
     resolution: {integrity: sha512-UrcABB+4bUrFABwbluTIBErXwvbsU/V7TZWfmbgJfbkwiBuziS9gxdODUyuiecfdGQ85jglMW6juS3+z5TsKLw==}
     engines: {node: '>=10'}
+
+  '@animocabrands/minds-client-lib@0.1.7':
+    resolution: {integrity: sha512-ryinJ2kcY/A+o0KNHuBo/sI5FpWu8xVc39XJXa//VMttyoC27CDS5GUcN29INE+rUoT0xNHp9d1acoHn9+y0bA==}
+    engines: {node: '>=22'}
 
   '@anthropic-ai/sdk@1.10.0':
     resolution: {integrity: sha512-j4uVct5p3aGIz/BU4K8VU5vt2A6AueHTvx2gfF3xr4mVpwH9IJMWEAUKNwSwdZSJOHQq1Za2tv5huYc5v02D0w==}
@@ -1535,6 +1542,8 @@ packages:
 snapshots:
 
   '@alloc/quick-lru@5.2.0': {}
+
+  '@animocabrands/minds-client-lib@0.1.7': {}
 
   '@anthropic-ai/sdk@1.10.0':
     dependencies:

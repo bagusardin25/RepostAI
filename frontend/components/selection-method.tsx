@@ -9,9 +9,9 @@ const EXPLANATION: Record<NonNullable<Analyzer>, string> = {
   fallback:
     "The Director was not used for this pack, so the clips come from fixed parts of the video: the opening for TikTok, the middle for Instagram and the end for X. Each hook and caption is a line spoken in that clip, and each clip was still edited with the chosen skill.",
   minds:
-    "This pack was made by the earlier version of RepostAI, where an agent called the Mind picked the moments. Its clips were cut, not edited.",
+    "Your Mind (Minds) read the transcript, picked one moment for each platform, chose an edit style and wrote the hook and caption, remembering your earlier reviews in its own conversation. Each clip was then edited with its skill. Packs made before the edit engine existed were cut, not edited.",
   minds_saved:
-    "This pack was made by the earlier version of RepostAI from a saved answer of the Mind. Its clips were cut, not edited.",
+    "The Mind already answered this demo sample, so that saved answer was reused instead of asking it again. Each clip was edited with its skill.",
 };
 
 const CHOOSING = new Set(["queued", "fetching_source", "analyzing"]);

@@ -97,7 +97,8 @@ export function analyzerLabel(value: string | null | undefined) {
   if (value === "claude") return "Chosen by the Director (Claude)";
   if (value === "claude_saved") return "The Director's saved answer";
   if (value === "fallback") return "Alternative processing";
-  if (value === "minds" || value === "minds_saved") return "Mind (earlier version)";
+  if (value === "minds") return "Chosen by the Mind (Minds)";
+  if (value === "minds_saved") return "The Mind's saved answer";
   return null;
 }
 
@@ -106,6 +107,7 @@ export function plannerLabel(value: string | null | undefined) {
   if (value === "claude") return "Director";
   if (value === "claude_saved") return "Saved answer";
   if (value === "fallback") return "Rule-based";
+  if (value === "minds" || value === "minds_saved") return "Mind";
   return null;
 }
 

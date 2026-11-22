@@ -8,7 +8,7 @@ RepostAI turns a YouTube video into a **content pack**: three automatically edit
 
 Built for [Creative Minds Jam #1](https://creativemindsjam.com/), track **Content Repurposing Across Platforms**. Extended for [TestSprite Hackathon Season 4](https://www.testsprite.com/hackathon-s4).
 
-> The first version of the Director ran on the Minds platform by Animoca Brands. It now runs on the Claude API and a local memory (SQLite), so nothing depends on a third-party agent platform. Packs made by that version are labeled "Mind (earlier version)".
+> The Director runs on the Minds platform by Animoca Brands or on the Claude API. With `MINDS_BUILDER_API_KEY` set, your Mind picks the moments, writes the copy and drafts, learns from your reviews in its own conversation, writes the follow-up and answers the Director chat. With `ANTHROPIC_API_KEY`, Claude does the same with frames from the video and also plans each clip's edit. With neither, rules pick the moments. Either way the skills edit every clip.
 
 <p align="center">
   <img src="docs/screenshots/landing.png" alt="RepostAI landing: one source, three vertical cuts, four text drafts" width="920" />
@@ -381,6 +381,8 @@ Copy `.env.example` to `.env.local` at the project root:
 FRONTEND_PORT=3000
 BACKEND_PORT=4000
 
+# one of these (or both; DIRECTOR_PROVIDER picks)
+MINDS_BUILDER_API_KEY=your_builder_key
 ANTHROPIC_API_KEY=your_key_here
 ```
 
@@ -390,6 +392,10 @@ All settings (everything but the key is optional):
 
 | Variable | Default | What it does |
 |---|---|---|
+| `DIRECTOR_PROVIDER` | `auto` | `claude`, `minds`, `rules`, or `auto` (Claude when its key is set, else Minds when its key is set, else rules). Edit plans use Claude whenever it is configured, else the skill's rules. |
+| `MINDS_BUILDER_API_KEY` | unset | Turns the Minds Director on (Animoca Brands Minds Builder key). |
+| `MINDS_MIND_ID` | first Mind on the account | Which Mind to talk to. |
+| `MINDS_CONVERSATION_ALIAS` | `main` | The conversation every pack, review and chat message goes to. |
 | `ANTHROPIC_API_KEY` (or `ANTHROPIC_AUTH_TOKEN`) | unset | Turns the Claude Director on. `CLAUDE_ENABLED=true` uses an `ant` profile when no key is in the environment. |
 | `CLAUDE_MODEL` | `claude-opus-5-5` | Model for every Director task. |
 | `CLAUDE_FALLBACKS` | `on` | Server-side refusal fallback; `off` turns it off. |

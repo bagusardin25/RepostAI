@@ -2,6 +2,8 @@ import { getDb } from "../db/client.js";
 import { json } from "../lib/http.js";
 import { claudeConfigured, getLastAuthError } from "../pipeline/claude/client.js";
 import { claudeConfig } from "../pipeline/claude/config.js";
+import { directorProvider } from "../pipeline/claude/director.js";
+import { mindsConfigured, mindsHealthCached } from "../pipeline/minds/client.js";
 import { capabilitiesForHealth, ffmpegCapabilities } from "../pipeline/edit/probe.js";
 import { videoKitConfigured } from "../pipeline/edit/videokit.js";
 import { ffmpegPathInfo } from "../pipeline/ffmpeg.js";
@@ -51,6 +53,8 @@ export async function GET() {
       fallbacks: config.fallbacks,
       error: authError ? authError.message : null,
     },
+    director: { provider: directorProvider() },
+    minds: mindsConfigured() ? await mindsHealthCached() : { configured: false, ok: false },
     videoKit: {
       configured: videoKitConfigured(),
       ok: videoKitConfigured(),

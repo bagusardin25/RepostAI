@@ -24,13 +24,15 @@ after(async () => {
 });
 
 describe("GET /api/health", () => {
-  it("reports the database, ffmpeg, Claude, video-kit and skills, and no longer the old agent platform", async () => {
+  it("reports the database, ffmpeg, the Director provider, Claude, Minds, video-kit and skills", async () => {
     const response = await GET();
     assert.equal(response.status, 200);
     const health = await response.json();
     assert.equal(health.ok, true);
     assert.equal(health.db, true);
-    assert.deepEqual(Object.keys(health).sort(), ["claude", "db", "ffmpeg", "ok", "ports", "skills", "videoKit"]);
+    assert.deepEqual(Object.keys(health).sort(), ["claude", "db", "director", "ffmpeg", "minds", "ok", "ports", "skills", "videoKit"]);
+    assert.deepEqual(health.director, { provider: "rules" });
+    assert.deepEqual(health.minds, { configured: false, ok: false });
     assert.deepEqual(
       Object.keys(health.ffmpeg).filter((key) => key !== "note").sort(),
       ["available", "filters", "missing", "path", "version"],

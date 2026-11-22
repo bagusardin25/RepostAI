@@ -59,15 +59,17 @@ const post = (route, body) =>
   json(route, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
 describe("the server routes", () => {
-  it("answers /api/health and reports no old agent platform", async () => {
+  it("answers /api/health with the Director provider and Minds", async () => {
     const { status, body } = await json("/api/health");
     assert.equal(status, 200);
     assert.equal(body.ok, true);
     assert.equal(body.skills.count, 6);
     assert.equal(body.claude.configured, false);
+    assert.equal(body.minds.configured, false);
+    assert.equal(body.director.provider, "rules");
   });
 
-  it("answers 404 for every old agent route", async () => {
+  it("answers 404 for every pre-Director agent route (the Mind is reached through /api/director)", async () => {
     for (const route of ["/api/mind", "/api/mind/history", "/api/mind/messages", "/api/mind/skills", "/api/mind/tenets"]) {
       for (const method of ["GET", "POST"]) {
         assert.equal((await call(route, { method })).status, 404, `${method} ${route}`);

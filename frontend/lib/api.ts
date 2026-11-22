@@ -278,6 +278,9 @@ export type StyleMemoryView = {
 };
 
 export type DirectorStatus = {
+  /** Who plans packs and answers the chat: Claude, a Mind (Minds) or the rules. */
+  provider?: "claude" | "minds" | "rules";
+  minds?: { configured: boolean; ok: boolean; name?: string | null; mindId?: string | null; cognition?: number | null; error?: string };
   configured: boolean;
   ok: boolean;
   model: string;

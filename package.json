@@ -19,6 +19,7 @@
     "smoke:claude": "node backend/scripts/live-claude-smoke.mjs"
   },
   "dependencies": {
+    "@animocabrands/minds-client-lib": "^0.1.7",
     "@anthropic-ai/sdk": "^1.10.0",
     "@libsql/client": "^0.17.4",
     "drizzle-orm": "^0.45.2",

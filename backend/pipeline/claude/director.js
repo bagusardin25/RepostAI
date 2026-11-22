@@ -1,4 +1,4 @@
-import { getClip, listClipsForJob } from "../../db/client.js";
+import { getClip, getJob, listClipsForJob } from "../../db/client.js";
 import {
   directorUsage24h,
   insertDirectorCall,
@@ -12,8 +12,10 @@ import { claudeConfigured, ClaudeError, describeKind, getLastAuthError, setCallR
 import { claudeConfig, effortSummary } from "./config.js";
 import { addRule, deleteRule, getStyleMemory, memoryVersions } from "./memory.js";
 import * as tasks from "./tasks.js";
+import { mindsConfigured, mindsHealthCached } from "../minds/client.js";
+import * as minds from "../minds/tasks.js";
 
-// The public face of the Director (spec J.2). It decides Claude or rule-based, loads the memories a request
+// The public face of the Director (spec J.2). It decides Claude, Minds or rule-based, loads the memories a request
 // needs, labels results, and keeps sandbox packs away from production memory.
 
 export { setDirectorSources } from "./tasks.js";
@@ -22,6 +24,33 @@ export { setDirectorSources } from "./tasks.js";
 setCallRecorder((row) => insertDirectorCall(row));
 
 const NOT_CONFIGURED_MESSAGE = "Claude is not configured. Set ANTHROPIC_API_KEY to chat with the Director.";
+
+export const PROVIDERS = ["claude", "minds", "rules"];
+
+/**
+ * Who plans packs, writes follow-ups and answers the Director chat. DIRECTOR_PROVIDER = claude | minds | rules | auto
+ * (default auto: Claude when ANTHROPIC_API_KEY is set, else Minds when MINDS_BUILDER_API_KEY is set, else rules).
+ * Edit plans need frames and word indices, so they use Claude whenever it is configured, else the skill's rules.
+ */
+export function directorProvider(env = process.env) {
+  const wanted = String(env.DIRECTOR_PROVIDER ?? "auto").trim().toLowerCase();
+  if (PROVIDERS.includes(wanted)) return wanted;
+  if (claudeConfigured(env)) return "claude";
+  if (mindsConfigured(env)) return "minds";
+  return "rules";
+}
+
+/** True when packs are planned by an AI (Claude or a Mind), for the progress label. */
+export function directorPlans({ sandbox = false } = {}, env = process.env) {
+  const provider = directorProvider(env);
+  if (provider === "minds") return mindsConfigured(env);
+  return provider === "claude" && directorConfigured({ sandbox }, env);
+}
+
+function mindsNote(error, what) {
+  const detail = String(error?.message ?? error ?? "no answer").replace(/\s+/g, " ").slice(0, 160);
+  return `The Mind could not plan this pack (${detail}), so ${what}.`;
+}
 
 /** True when Claude may be called for this kind of pack. Preview (sandbox) packs follow CLAUDE_SANDBOX. */
 export function directorConfigured({ sandbox = false } = {}, env = process.env) {
@@ -37,14 +66,19 @@ function sandboxOff(sandbox, env = process.env) {
 
 export async function directorStatus({ includeSandbox = false } = {}) {
   const config = claudeConfig();
-  const configured = claudeConfigured();
+  const provider = directorProvider();
   const authError = getLastAuthError();
+  const mindsInfo = mindsConfigured() ? await mindsHealthCached() : { configured: false, ok: false };
+  const useMinds = provider === "minds";
+  const configured = useMinds ? mindsInfo.configured : claudeConfigured();
   return {
+    provider,
     configured,
-    ok: configured && !authError,
-    model: config.model,
+    ok: useMinds ? Boolean(mindsInfo.ok) : configured && !authError,
+    model: useMinds ? `Minds${mindsInfo.name ? ` · ${mindsInfo.name}` : ""}` : config.model,
+    minds: mindsInfo,
     fallbacks: config.fallbacks,
-    error: authError ? authError.message : null,
+    error: useMinds ? (mindsInfo.error ?? null) : authError ? authError.message : null,
     efforts: effortSummary(),
     tenets: [...MIND_TENETS],
     memory: await getStyleMemory({ sandbox: includeSandbox }),
@@ -133,6 +167,15 @@ export async function directorPlanPack(input) {
     skillRanges: await skillRangesFor(input.catalogue),
     recentSkills: await recentSkills({ sandbox }, tasks.getDirectorSources()),
   };
+  if (directorProvider() === "minds") {
+    try {
+      return await minds.mindsPlanPack(request);
+    } catch (error) {
+      console.warn(`Director planPack (Minds) fell back: ${String(error?.message ?? error).slice(0, 160)}`);
+      const result = tasks.fallbackPackResult(request, null);
+      return { ...result, note: mindsNote(error, `moments were picked by rule and the ${request.skillId ? "chosen" : "default"} skill edited them`) };
+    }
+  }
   return tasks.planPack(request);
 }
 
@@ -143,6 +186,14 @@ export async function directorPlanPack(input) {
 export async function directorWriteDrafts(input) {
   const sandbox = Boolean(input.sandbox);
   const memories = await loadMemories(input);
+  if (directorProvider() === "minds") {
+    try {
+      return await minds.mindsWriteDrafts({ ...input, ...memories, sandbox });
+    } catch {
+      const { fallbackArtifacts } = await import("../artifacts.js");
+      return { artifacts: fallbackArtifacts(input.transcript), planner: "fallback", note: null };
+    }
+  }
   return tasks.writeDrafts({ ...input, ...memories, sandbox, claudeOff: sandboxOff(sandbox) });
 }
 
@@ -156,7 +207,9 @@ export async function directorPlanEdits(input) {
 /** Follow-up note of a ready pack; also appended to the Director's conversation. */
 export async function directorFollowUp(input) {
   const sandbox = Boolean(input.sandbox);
-  const result = await tasks.writeFollowUp({ ...input, sandbox, claudeOff: sandboxOff(sandbox) });
+  const result = directorProvider() === "minds"
+    ? await minds.mindsFollowUp({ ...input, sandbox })
+    : await tasks.writeFollowUp({ ...input, sandbox, claudeOff: sandboxOff(sandbox) });
   await insertDirectorMessage({
     role: "director",
     kind: "follow_up",
@@ -183,6 +236,15 @@ export async function recordReview({ job, clip, action, before = null, after = n
     editedCaption: after?.caption ?? null,
   });
   const title = job?.sourceTitle ?? "the source video";
+  if (directorProvider() === "minds") {
+    // The Mind learns from every review in its own conversation (deferred, never blocks the review).
+    minds.mindsRememberReview({
+      title, platform: clip?.platform ?? "clip", action, note: notes,
+      originalHook: before?.hook ?? clip?.hook, editedHook: after?.hook ?? null,
+      originalCaption: before?.caption ?? clip?.caption, editedCaption: after?.caption ?? null,
+      sandbox: Boolean(job?.sandbox),
+    }).catch(() => {});
+  }
   const text = `You ${VERBS[action] ?? action} the ${clip?.platform ?? "clip"} clip of "${title}": ${style}${notes ? `. Your note: ${notes}` : ""}`;
   return insertDirectorMessage({
     role: "event",
@@ -197,10 +259,18 @@ export async function recordReview({ job, clip, action, before = null, after = n
 /** When every clip of the pack has been reviewed, learn from the reviews. Never throws. */
 export async function maybeDistill({ jobId, sandbox = false }) {
   try {
-    if (!directorConfigured({ sandbox })) return { distilled: false, reason: "Claude is off" };
+    const useMinds = directorProvider() === "minds";
+    if (!useMinds && !directorConfigured({ sandbox })) return { distilled: false, reason: "Claude is off" };
     const clips = await listClipsForJob(jobId);
     if (clips.length === 0 || clips.some((clip) => clip.status === "needs_review")) {
       return { distilled: false, reason: "clips still waiting for review" };
+    }
+    if (useMinds) {
+      const job = await getJob(jobId).catch(() => null);
+      const reply = await minds.mindsRecapSession({ title: job?.sourceTitle ?? "the source video", clips, sandbox });
+      if (!reply) return { distilled: false, reason: "the Mind did not answer" };
+      await insertDirectorMessage({ role: "director", kind: "memory_update", text: reply.slice(0, 2000), jobId, meta: { task: "mindsRecap", model: "minds" }, sandbox: Boolean(sandbox) });
+      return { distilled: true, memory: null, minds: true };
     }
     const memory = await tasks.distillStyle({ sandbox: Boolean(sandbox), jobId });
     return memory ? { distilled: true, memory } : { distilled: false, reason: "nothing changed" };
@@ -228,7 +298,7 @@ async function answerChat(row, { sandbox }) {
         return [];
       }
     })();
-    const reply = await tasks.chatReply({ sandbox, catalogue, jobId: null });
+    const reply = directorProvider() === "minds" ? await minds.mindsChatReply(row.text) : await tasks.chatReply({ sandbox, catalogue, jobId: null });
     await insertDirectorMessage({ role: "director", kind: "chat", text: reply.text, meta: { task: "chatReply", model: reply.model, replyTo: row.id }, sandbox });
   } catch (error) {
     const wrapped = toClaudeError(error);
@@ -247,7 +317,8 @@ async function answerChat(row, { sandbox }) {
 export async function sendDirectorMessage(text, { sandbox = false } = {}) {
   const trimmed = String(text ?? "").trim();
   if (!trimmed) throw Object.assign(new Error("Message is empty"), { status: 400, code: "empty" });
-  if (!directorConfigured({ sandbox })) {
+  const viaMinds = directorProvider() === "minds" && mindsConfigured();
+  if (!viaMinds && !directorConfigured({ sandbox })) {
     throw Object.assign(new Error(NOT_CONFIGURED_MESSAGE), { status: 400, code: "not_configured" });
   }
   const row = await insertDirectorMessage({ role: "user", kind: "chat", text: trimmed, sandbox: Boolean(sandbox) });

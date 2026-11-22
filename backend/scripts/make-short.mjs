@@ -5,7 +5,7 @@
 // Options: --script-text "...", --instructions "...", --skill hype-reel, --platform tiktok|instagram|x,
 // --narrate (an ElevenLabs narrator reads the lines; needs ELEVENLABS_API_KEY, spends about one credit per character).
 // Music: the MuseScore track for the plan's mood when backend/scripts/make-music-library.mjs has been run, else a code bed.
-// A topic needs Claude: set ANTHROPIC_API_KEY. A script works without.
+// A topic needs Claude (ANTHROPIC_API_KEY in the environment or .env). A script works without.
 // Outputs go to DATA_DIR/shorts/<id>/. It never prints the key and never calls process.exit.
 import "../lib/load-env.js";
 import fs from "node:fs";

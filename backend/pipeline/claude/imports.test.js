@@ -30,37 +30,23 @@ describe("module boundaries", () => {
     assert.deepEqual(importers, ["pipeline/claude/client.js", "pipeline/claude/fake.js"]);
   });
 
-  // The old agent platform is spelled in pieces so this file does not contain the word it checks for.
-  const OLD = ["min", "ds"].join("");
-  const OLD_PACKAGE = ["@animocabrands/", OLD, "-client-lib"].join("");
-
-  it("has no trace of the old agent platform package in the backend or package.json", () => {
-    const hits = sourceFiles(backendDir)
+  // Minds (Animoca Brands) is a supported Director provider again: its client library stays inside pipeline/minds/.
+  it("imports the Minds client library only in minds/client.js, and package.json lists it", () => {
+    const importers = sourceFiles(backendDir)
       .filter((file) => !file.endsWith("imports.test.js"))
-      .filter((file) => fs.readFileSync(file, "utf8").includes(OLD_PACKAGE))
-      .map(rel);
-    assert.deepEqual(hits, []);
-    assert.equal(fs.readFileSync(path.join(repoDir, "package.json"), "utf8").includes(OLD_PACKAGE), false);
+      .filter((file) => /from\s+["']@animocabrands\/minds-client-lib/.test(fs.readFileSync(file, "utf8")))
+      .map(rel)
+      .sort();
+    assert.deepEqual(importers, ["pipeline/minds/client.js"]);
+    assert.ok(JSON.parse(fs.readFileSync(path.join(repoDir, "package.json"), "utf8")).dependencies["@animocabrands/minds-client-lib"]);
   });
 
-  it("keeps the old agent files, their route handler and the shim deleted", () => {
-    for (const name of [
-      "pipeline/mind-turns.js",
-      "pipeline/mind-turns.test.js",
-      "lib/mind-text.js",
-      "pipeline/mind-text.test.js",
-      "http/mind.js",
-      `pipeline/${OLD}.js`,
-    ]) {
+  it("keeps the old pre-Director agent files and their route handler deleted (Minds now lives in pipeline/minds/)", () => {
+    for (const name of ["pipeline/mind-turns.js", "pipeline/minds.js", "http/mind.js"]) {
       assert.equal(fs.existsSync(path.join(backendDir, name)), false, name);
     }
-  });
-
-  it("does not mention the old agent platform anywhere in the backend sources", () => {
-    const hits = sourceFiles(backendDir)
-      .filter((file) => !file.endsWith("imports.test.js"))
-      .filter((file) => fs.readFileSync(file, "utf8").toLowerCase().includes(OLD))
-      .map(rel);
-    assert.deepEqual(hits, []);
+    for (const name of ["pipeline/minds/client.js", "pipeline/minds/tasks.js", "pipeline/minds/turns.js", "lib/mind-text.js"]) {
+      assert.equal(fs.existsSync(path.join(backendDir, name)), true, name);
+    }
   });
 });
