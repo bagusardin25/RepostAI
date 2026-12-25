@@ -3,6 +3,7 @@ import { enqueueJob, processJob } from "../pipeline/process.js";
 import { publicJob } from "./serialize.js";
 import { defer, json } from "../lib/http.js";
 import { isPreviewRequest } from "../lib/sandbox.js";
+import { getSkill } from "../pipeline/skills/registry.js";
 import { extractYoutubeId } from "../pipeline/youtube.js";
 
 export async function GET(request) {
@@ -27,6 +28,7 @@ export async function POST(request) {
   let transcript;
   let title;
   let fixture = false;
+  let skillId;
   let file;
 
   if (contentType.includes("multipart/form-data")) {
@@ -35,6 +37,7 @@ export async function POST(request) {
     transcript = stringField(form.get("transcript"));
     title = stringField(form.get("title"));
     fixture = stringField(form.get("fixture")) === "true";
+    skillId = stringField(form.get("skillId"));
     const uploaded = form.get("file");
     if (uploaded instanceof File && uploaded.size > 0) {
       file = {
@@ -53,6 +56,7 @@ export async function POST(request) {
     transcript = optionalString(body.transcript);
     title = optionalString(body.title);
     fixture = body.fixture === true;
+    skillId = optionalString(body.skillId);
   }
 
   if (!fixture && !youtubeUrl && !file && !transcript) {
@@ -66,12 +70,17 @@ export async function POST(request) {
     return json({ error: "Invalid YouTube URL" }, 400);
   }
 
+  if (skillId && !(await getSkill(skillId))) {
+    return json({ error: "Unknown skill" }, 400);
+  }
+
   const job = await enqueueJob({
     youtubeUrl,
     transcript,
     title,
     fixture,
     file,
+    skillId,
     sandbox: isPreviewRequest(request),
   });
   defer(async () => {

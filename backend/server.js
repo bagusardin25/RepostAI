@@ -1,19 +1,24 @@
-import fs from "node:fs";
+// First, so the .env values are in place before any module reads them when it loads.
+import "./lib/load-env.js";
 import { createServer } from "node:http";
-import path from "node:path";
 import { Readable } from "node:stream";
 import { GET as getClip } from "./http/clip.js";
 import { POST as reviewClip } from "./http/clip-review.js";
+import { POST as reEditClip } from "./http/clip-reedit.js";
+import { DELETE as deleteDirector, GET as getDirector, POST as postDirector } from "./http/director.js";
+import { GET as getSounds } from "./http/sounds.js";
+import { DELETE as deleteSkill, GET as getSkills, POST as postSkill } from "./http/skills.js";
 import { GET as getHealth } from "./http/health.js";
 import { GET as compareJobs } from "./http/compare.js";
 import { GET as getJob, POST as retryJob, DELETE as deleteJobRoute } from "./http/job.js";
 import { GET as listJobs, POST as createJob } from "./http/jobs.js";
 
 import { GET as getMedia } from "./http/media.js";
-import { GET as getMind, POST as postMind } from "./http/mind.js";
 import { GET as getVoice } from "./http/voice.js";
 import { GET as getWatch, POST as postWatch } from "./http/watch.js";
-import { failInterruptedJobs } from "./db/client.js";
+import { failInterruptedJobs, failInterruptedRenders, listClipEdits } from "./db/client.js";
+import { setDirectorSources } from "./pipeline/claude/director.js";
+import { sweepTempDirs } from "./pipeline/edit/tmp.js";
 import { startWatchLoop } from "./pipeline/watch.js";
 import { corsHeaders, json } from "./lib/http.js";
 import {
@@ -25,9 +30,11 @@ import {
 } from "./lib/ports.js";
 import { installCrashGuard } from "./lib/process-guard.js";
 
+// The Anthropic SDK reads its responses with fetch; this guard keeps the Windows libuv/undici assertion from
+// ending the process in the middle of a pack.
 installCrashGuard();
-loadEnvFiles();
 assertDistinctPorts();
+setDirectorSources({ listClipEdits });
 
 // Runs before the server accepts requests, so no new job can be caught by it.
 try {
@@ -35,9 +42,12 @@ try {
     "Processing was interrupted by a server restart. Retry this pack.",
   );
   if (interrupted > 0) console.log(`marked ${interrupted} interrupted pack(s) as failed`);
+  const renders = await failInterruptedRenders("Interrupted by a server restart. Re-edit to render again.");
+  if (renders > 0) console.log(`marked ${renders} interrupted render(s) as failed`);
 } catch (error) {
   console.error("Could not mark interrupted packs", error);
 }
+sweepTempDirs().catch((error) => console.warn("Temp sweep skipped", error));
 
 const server = createServer((req, res) => {
   handle(req, res).catch((error) => {
@@ -90,20 +100,40 @@ async function route(request, url) {
   if (pathname === "/api/jobs" && method === "POST") return createJob(request);
   if (pathname === "/api/jobs/compare" && method === "GET") return compareJobs(request);
   if (pathname === "/api/voice" && method === "GET") return getVoice(request);
-  if (pathname === "/api/mind/history" && method === "GET") return getMind(request);
-  if (pathname === "/api/mind/messages" && method === "POST") return postMind(request);
-  if (pathname === "/api/mind/skills" && method === "POST") return postMind(request);
-  if (pathname === "/api/mind/tenets" && method === "POST") return postMind(request);
-  if (pathname === "/api/mind" && method === "GET") return getMind(request);
+  if (pathname === "/api/skills" && method === "GET") return getSkills(request);
+  if (pathname === "/api/skills" && method === "POST") return postSkill(request);
+  if (pathname === "/api/sounds" && method === "GET") return getSounds(request);
+  if (pathname === "/api/director" && method === "GET") return getDirector(request);
+  if (pathname === "/api/director/history" && method === "GET") return getDirector(request);
+  if (pathname === "/api/director/memory" && method === "GET") return getDirector(request);
+  if (pathname === "/api/director/calls" && method === "GET") return getDirector(request);
+  if (pathname === "/api/director/messages" && method === "POST") return postDirector(request);
+  if (pathname === "/api/director/rules" && method === "POST") return postDirector(request);
   if (pathname === "/api/watch/poll" && method === "POST") return postWatch(request);
   if (pathname === "/api/watch" && method === "GET") return getWatch();
   if (pathname === "/api/watch" && method === "POST") return postWatch(request);
+
+  const skill = pathname.match(/^\/api\/skills\/([^/]+)$/);
+  if (skill && method === "GET") return getSkills(request, { id: decodeURIComponent(skill[1]) });
+  if (skill && method === "DELETE") return deleteSkill(request, { id: decodeURIComponent(skill[1]) });
+
+  const rule = pathname.match(/^\/api\/director\/rules\/([^/]+)$/);
+  if (rule && method === "DELETE") return deleteDirector(request, { id: decodeURIComponent(rule[1]) });
+
+  const jobRender = pathname.match(/^\/api\/jobs\/([^/]+)\/render$/);
+  if (jobRender && method === "POST") return retryJob(request, { id: jobRender[1] });
 
   const job = pathname.match(/^\/api\/jobs\/([^/]+)$/);
   if (job && method === "GET") return getJob(request, { id: job[1] });
   if (job && method === "POST") return retryJob(request, { id: job[1] });
   if (job && method === "DELETE") return deleteJobRoute(request, { id: job[1] });
 
+
+  const clipReEdit = pathname.match(/^\/api\/clips\/([^/]+)\/re-edit$/);
+  if (clipReEdit && method === "POST") return reEditClip(request, { id: clipReEdit[1] });
+
+  const clipEdl = pathname.match(/^\/api\/clips\/([^/]+)\/edl$/);
+  if (clipEdl && method === "GET") return getClip(request, { id: clipEdl[1] });
 
   const clipReview = pathname.match(/^\/api\/clips\/([^/]+)\/review$/);
   if (clipReview && method === "POST") return reviewClip(request, { id: clipReview[1] });
@@ -152,26 +182,4 @@ async function writeResponse(res, response, origin = "") {
     return;
   }
   Readable.fromWeb(response.body).pipe(res);
-}
-
-function loadEnvFiles() {
-  const cwd = process.cwd();
-  const files = [
-    path.join(cwd, ".env.local"),
-    path.join(cwd, ".env"),
-    path.join(cwd, "frontend", ".env.local"),
-    path.join(cwd, "frontend", ".env"),
-  ];
-  for (const file of files) {
-    if (!fs.existsSync(file)) continue;
-    for (const line of fs.readFileSync(file, "utf8").split(/\r?\n/)) {
-      const trimmed = line.trim();
-      if (!trimmed || trimmed.startsWith("#")) continue;
-      const eq = trimmed.indexOf("=");
-      if (eq <= 0) continue;
-      const key = trimmed.slice(0, eq).trim();
-      const value = trimmed.slice(eq + 1).trim();
-      if (!process.env[key]) process.env[key] = value;
-    }
-  }
 }

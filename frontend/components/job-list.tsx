@@ -4,13 +4,13 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { listJobs, deleteJob, type JobSummary } from "@frontend/lib/api";
 import { formatDuration, formatRelative, packStatus, sourceTypeLabel } from "@frontend/lib/format";
-import { snapshotFrom, stepHeadline, useSmoothProgress } from "@frontend/lib/progress";
+import { ACTIVE_STATUSES, snapshotFrom, stepHeadline, useSmoothProgress } from "@frontend/lib/progress";
 import { StatusPill } from "@frontend/components/status-pill";
 import { TestPackBadge } from "@frontend/components/test-pack-badge";
 import { useToast } from "@frontend/components/toast";
 import { IconChevronRight, IconRefresh, IconSearch, IconTrash } from "@frontend/components/icons";
 
-const ACTIVE = new Set(["queued", "fetching_source", "analyzing", "clipping"]);
+const ACTIVE = ACTIVE_STATUSES;
 
 type FilterTab = "all" | "active" | "review" | "done";
 

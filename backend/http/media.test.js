@@ -8,6 +8,9 @@ const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "repostai-media-"));
 process.env.DATA_DIR = dataDir;
 fs.mkdirSync(path.join(dataDir, "clips"), { recursive: true });
 fs.writeFileSync(path.join(dataDir, "clips", "abc.mp4"), Buffer.alloc(32, 1));
+for (const name of ["abc.v1.srt", "abc.v1.ass", "abc.v1.storyboard.jpg", "abc.v1.checks.json", "abc.v1.credits.md"]) {
+  fs.writeFileSync(path.join(dataDir, "clips", name), "x");
+}
 
 const { GET } = await import("./media.js");
 
@@ -52,5 +55,28 @@ describe("GET /api/media", () => {
     const response = await fetchClip("?download=x-clip.mp4", { range: "bytes=0-9" });
     assert.equal(response.status, 206);
     assert.equal(response.headers.get("content-disposition"), 'attachment; filename="x-clip.mp4"');
+  });
+
+  it("serves each deliverable with its own content type", async () => {
+    const types = {};
+    for (const name of ["abc.mp4", "abc.v1.srt", "abc.v1.ass", "abc.v1.storyboard.jpg", "abc.v1.checks.json", "abc.v1.credits.md"]) {
+      const response = await GET(new Request(`http://localhost/api/media/clips/${name}`), { kind: "clips", filename: name });
+      await response.body?.cancel();
+      assert.equal(response.status, 200, name);
+      types[name] = response.headers.get("content-type");
+    }
+    assert.deepEqual(types, {
+      "abc.mp4": "video/mp4",
+      "abc.v1.srt": "application/x-subrip; charset=utf-8",
+      "abc.v1.ass": "text/plain; charset=utf-8",
+      "abc.v1.storyboard.jpg": "image/jpeg",
+      "abc.v1.checks.json": "application/json",
+      "abc.v1.credits.md": "text/markdown; charset=utf-8",
+    });
+  });
+
+  it("keeps the video type on a range request", async () => {
+    const response = await fetchClip("", { range: "bytes=0-9" });
+    assert.equal(response.headers.get("content-type"), "video/mp4");
   });
 });

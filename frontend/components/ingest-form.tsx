@@ -22,6 +22,7 @@ import {
   type YoutubePreview,
 } from "@frontend/lib/youtube";
 import { useToast } from "@frontend/components/toast";
+import { EditStylePicker, useEditStyle } from "@frontend/components/edit-style-picker";
 import { IconLink, IconUpload, IconXMark } from "@frontend/components/icons";
 
 const MAX_BYTES = 500 * 1024 * 1024;
@@ -81,6 +82,7 @@ export function IngestForm() {
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState<PreviewState | null>(null);
   const [announce, setAnnounce] = useState("");
+  const style = useEditStyle();
 
   const ytId = extractYoutubeId(url);
   const hasUrl = url.trim().length > 0;
@@ -302,7 +304,7 @@ export function IngestForm() {
     try {
       if (kind === "fixture") {
         setBusy("fixture");
-        const { job } = await createJob({ fixture: true });
+        const { job } = await createJob({ fixture: true, skillId: style.value });
         router.push(`/jobs/${job.id}`);
         return;
       }
@@ -316,7 +318,7 @@ export function IngestForm() {
         setUpload({ loaded: 0, total: file.size });
         setAnnounce(`Uploading ${file.name}`);
         const { job } = await createJob(
-          { file, youtubeUrl: url.trim() },
+          { file, youtubeUrl: url.trim(), skillId: style.value },
           { onUploadProgress: (loaded, total) => setUpload({ loaded, total }) },
         );
         setAnnounce("Uploaded. Starting the pack.");
@@ -332,7 +334,7 @@ export function IngestForm() {
         );
       }
       setBusy("url");
-      const { job } = await createJob({ youtubeUrl: url.trim() });
+      const { job } = await createJob({ youtubeUrl: url.trim(), skillId: style.value });
       router.push(`/jobs/${job.id}`);
     } catch (err) {
       const message = err instanceof Error ? err.message : "Couldn't start this pack. Try again.";
@@ -680,6 +682,12 @@ export function IngestForm() {
             )}
           </form>
         )}
+
+        {busy !== "file" ? (
+          <div className="mt-5 border-t border-[var(--border)] pt-4">
+            <EditStylePicker value={style.value} onChange={style.choose} disabled={busy !== null} list={style.list} />
+          </div>
+        ) : null}
 
         {error ? (
           <div role="alert" className="alert alert-bad mt-5 source-swap">

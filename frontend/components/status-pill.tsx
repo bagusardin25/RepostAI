@@ -16,6 +16,9 @@ export function StatusPill({ value, className = "" }: StatusPillProps) {
       break;
     case "fetching_source":
     case "analyzing":
+    case "editing":
+    case "rendering":
+    case "checking":
     case "clipping":
       tone = "pill pill-live";
       dot = <span className="radar-dot" />;
@@ -34,6 +37,7 @@ export function StatusPill({ value, className = "" }: StatusPillProps) {
       }
       break;
     case "ready":
+    case "storyboard_review":
     case "needs_review":
       tone = "pill pill-tally";
       dot = <span className="h-1.5 w-1.5 rounded-full bg-[var(--tally)]" />;

@@ -1,0 +1,272 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "repostai/claude/short-plan.v1",
+  "title": "ShortPlan",
+  "description": "An original 20-30 s vertical cartoon short: the script line by line, one scene per line chosen from a fixed library, a title card and post copy per platform.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "title",
+    "titleCard",
+    "skillId",
+    "music",
+    "scenes",
+    "post"
+  ],
+  "properties": {
+    "title": {
+      "type": "string",
+      "description": "Working title of the short, at most 60 characters."
+    },
+    "titleCard": {
+      "type": "string",
+      "description": "The hook burned on screen for the first 2 seconds: at most 7 words, makes the viewer stay."
+    },
+    "skillId": {
+      "type": "string",
+      "enum": [
+        "clean-default",
+        "hype-reel",
+        "educational-explainer"
+      ],
+      "description": "Edit style: hype-reel for upbeat or funny topics, educational-explainer for how-it-works topics, clean-default otherwise."
+    },
+    "music": {
+      "type": "string",
+      "enum": [
+        "calm",
+        "playful",
+        "upbeat",
+        "curious",
+        "chill"
+      ],
+      "description": "Mood of the music bed: calm for gentle explainers, playful for light or funny topics, upbeat for energetic lists and tips, curious for mysteries and surprising facts, chill for relaxed or late-night topics."
+    },
+    "scenes": {
+      "type": "array",
+      "description": "4 to 7 scenes in order. The first uses template hook, the last uses template outro.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "template",
+          "line",
+          "seconds",
+          "character",
+          "partner",
+          "backdrop",
+          "poses",
+          "prop",
+          "text",
+          "items",
+          "left",
+          "right"
+        ],
+        "properties": {
+          "template": {
+            "type": "string",
+            "enum": [
+              "hook",
+              "explain",
+              "list",
+              "compare",
+              "outro"
+            ]
+          },
+          "line": {
+            "type": "string",
+            "description": "The script line for this scene, shown as captions and, when narration is on, read aloud by a narrator. One or two short spoken sentences, 6-22 words, easy to say."
+          },
+          "seconds": {
+            "type": "number",
+            "description": "Scene length in seconds, 2-8. Allow about 2.6 words per second plus 0.8 s."
+          },
+          "character": {
+            "type": "string",
+            "enum": [
+              "pip",
+              "juno"
+            ]
+          },
+          "partner": {
+            "type": "string",
+            "enum": [
+              "none",
+              "pip",
+              "juno"
+            ],
+            "description": "Second character, used only by the compare template; none otherwise."
+          },
+          "backdrop": {
+            "type": "string",
+            "enum": [
+              "studio",
+              "room",
+              "park",
+              "city",
+              "night"
+            ]
+          },
+          "poses": {
+            "type": "array",
+            "description": "1-3 poses in order.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "stand",
+                "look",
+                "lookDown",
+                "point",
+                "wave",
+                "cheer",
+                "sit",
+                "bow",
+                "think",
+                "shrug"
+              ]
+            }
+          },
+          "prop": {
+            "type": "string",
+            "enum": [
+              "none",
+              "lightbulb",
+              "phone",
+              "coin",
+              "clock",
+              "heart",
+              "check",
+              "cross",
+              "rocket",
+              "book",
+              "cup",
+              "question",
+              "star"
+            ]
+          },
+          "text": {
+            "type": "string",
+            "description": "Short on-screen label (explain, list header, outro), at most 28 characters; empty string when unused."
+          },
+          "items": {
+            "type": "array",
+            "description": "list template only: 2-4 items; empty array otherwise.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "icon",
+                "label"
+              ],
+              "properties": {
+                "icon": {
+                  "type": "string",
+                  "enum": [
+                    "lightbulb",
+                    "phone",
+                    "coin",
+                    "clock",
+                    "heart",
+                    "check",
+                    "cross",
+                    "rocket",
+                    "book",
+                    "cup",
+                    "question",
+                    "star"
+                  ]
+                },
+                "label": {
+                  "type": "string",
+                  "description": "At most 16 characters."
+                }
+              }
+            }
+          },
+          "left": {
+            "$ref": "#/$defs/side"
+          },
+          "right": {
+            "$ref": "#/$defs/side"
+          }
+        }
+      }
+    },
+    "post": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tiktok",
+        "instagram",
+        "x"
+      ],
+      "properties": {
+        "tiktok": {
+          "$ref": "#/$defs/copy"
+        },
+        "instagram": {
+          "$ref": "#/$defs/copy"
+        },
+        "x": {
+          "$ref": "#/$defs/copy"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "side": {
+      "type": "object",
+      "description": "compare template only; otherwise label empty and prop none.",
+      "additionalProperties": false,
+      "required": [
+        "label",
+        "prop"
+      ],
+      "properties": {
+        "label": {
+          "type": "string",
+          "description": "At most 14 characters."
+        },
+        "prop": {
+          "type": "string",
+          "enum": [
+            "none",
+            "lightbulb",
+            "phone",
+            "coin",
+            "clock",
+            "heart",
+            "check",
+            "cross",
+            "rocket",
+            "book",
+            "cup",
+            "question",
+            "star"
+          ]
+        }
+      }
+    },
+    "copy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "caption",
+        "hashtags"
+      ],
+      "properties": {
+        "caption": {
+          "type": "string",
+          "description": "Post caption in the platform's voice; x at most 240 characters."
+        },
+        "hashtags": {
+          "type": "array",
+          "description": "3-5 hashtags without spaces, each starting with #.",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

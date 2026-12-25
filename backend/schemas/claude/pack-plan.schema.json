@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "repostai/claude/pack-plan.schema.json",
+  "title": "PackPlan",
+  "description": "Claude task planPack: the three moments of one source video, their platform copy and the skill that edits each. Sent as output_config.format through betaJSONSchemaOutputFormat (unsupported constraints become description hints); the code clamps and grounds every value afterwards.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["sourceKind", "clips"],
+  "properties": {
+    "sourceKind": {
+      "enum": ["talking_head", "podcast", "interview", "screen_recording", "presentation", "vlog", "other"],
+      "description": "What the source mostly looks like in the frames."
+    },
+    "clips": {
+      "type": "array",
+      "description": "Exactly three clips: one tiktok, one instagram, one x, each a different time window.",
+      "items": { "$ref": "#/$defs/clip" },
+      "minItems": 1
+    }
+  },
+  "$defs": {
+    "clip": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["platform", "startSec", "endSec", "reason", "hook", "titleCard", "caption", "hashtags", "skillId", "skillReason"],
+      "properties": {
+        "platform": { "enum": ["tiktok", "instagram", "x"] },
+        "startSec": { "type": "number", "minimum": 0, "description": "Source second where the window starts, on the claim itself." },
+        "endSec": { "type": "number", "minimum": 0, "description": "Source second where the window ends, after a complete sentence." },
+        "reason": { "type": "string", "description": "m:ss-m:ss clock range, then why this spoken line fits the platform." },
+        "hook": { "type": "string", "description": "The first intelligible sentence spoken inside the window, not paraphrased into another claim." },
+        "titleCard": { "type": "string", "description": "On-screen title burned in for the first seconds: at most 7 words, from the hook, same claim." },
+        "caption": { "type": "string", "description": "Post text for this platform only. No hashtags inside. x: one sentence under 220 characters." },
+        "hashtags": { "type": "array", "items": { "type": "string" }, "description": "Words that appear in the clip. tiktok 3-4, instagram 4-5, x 1-2. Never #fyp, #repostai, #creators." },
+        "skillId": { "type": "string", "description": "Id of the skill from the catalogue that edits this clip; the fixed skill when one is given." },
+        "skillReason": { "type": "string", "description": "One sentence: why this skill suits this moment and platform." }
+      }
+    }
+  }
+}

@@ -1,5 +1,4 @@
 import { MIN_CLIP_SEC, PLATFORMS, PLATFORM_SPECS } from "../lib/constants.js";
-import { extractJsonObject } from "../lib/json.js";
 
 export function parseTranscriptCues(transcript) {
   const cues = [];
@@ -89,6 +88,9 @@ export function parseClipRecipes(payload, durationSec) {
         hook: String(item.hook ?? "").slice(0, 120),
         caption: String(item.caption ?? item.copy ?? ""),
         hashtags,
+        titleCard: String(item.titleCard ?? item.title_card ?? ""),
+        skillId: String(item.skillId ?? item.skill_id ?? "").trim(),
+        skillReason: String(item.skillReason ?? item.skill_reason ?? ""),
       },
       durationSec,
     );
@@ -128,8 +130,62 @@ export function diversifyClipWindows(recipes, durationSec) {
   });
 }
 
-export function parseMindClipRecipes(text, durationSec, transcript) {
-  return groundPlatformCopy(parseClipRecipes(extractJsonObject(text), durationSec), transcript);
+export const TITLE_CARD_MAX_WORDS = 7;
+export const TITLE_CARD_MAX_CHARS = 48;
+export const SKILL_REASON_MAX_CHARS = 200;
+
+/** On-screen title of a clip: at most 7 words and 48 characters; an empty one becomes the hook. */
+export function normalizeTitleCard(titleCard, hook = "") {
+  const source = String(titleCard ?? "").replace(/\s+/g, " ").trim() || String(hook ?? "").replace(/\s+/g, " ").trim();
+  const words = source.split(" ").filter(Boolean).slice(0, TITLE_CARD_MAX_WORDS);
+  let text = words.join(" ");
+  if (text.length > TITLE_CARD_MAX_CHARS) {
+    const cut = text.lastIndexOf(" ", TITLE_CARD_MAX_CHARS);
+    text = text.slice(0, cut > 0 ? cut : TITLE_CARD_MAX_CHARS);
+  }
+  return text.replace(/[\s,;:–—-]+$/, "");
+}
+
+// A skill's preferred length for one platform, narrowed to what the platform and MIN_CLIP_SEC allow.
+function applySkillRange(recipe, range, durationSec) {
+  if (!Array.isArray(range) || range.length !== 2) return recipe;
+  const spec = PLATFORM_SPECS[recipe.platform];
+  const min = Math.max(Math.ceil(range[0]), MIN_CLIP_SEC);
+  const max = Math.min(Math.floor(range[1]), spec.maxDuration);
+  if (min > max) return recipe;
+  const limit = durationSec && durationSec > 0 ? Math.floor(durationSec) : Number.POSITIVE_INFINITY;
+  let { startSec, endSec } = recipe;
+  if (endSec - startSec > max) endSec = startSec + max;
+  if (endSec - startSec < min) {
+    endSec = Math.min(startSec + min, limit);
+    if (endSec - startSec < min) startSec = Math.max(0, endSec - min);
+  }
+  return { ...recipe, startSec, endSec };
+}
+
+/**
+ * Claude's pack plan (an object, already structured) -> clips ready for the pack.
+ * Options: `skillIds` (ids that exist; unknown ids are replaced), `fixedSkillId` (forced on every clip),
+ * `defaultSkillId`, `ranges` ({ [skillId]: preset.pacing.targetDurationSec }).
+ */
+export function parsePlanClips(plan, durationSec, transcript, options = {}) {
+  const known = options.skillIds ? new Set(options.skillIds) : null;
+  const fallbackSkill = options.defaultSkillId ?? "clean-default";
+  const ranges = options.ranges ?? {};
+  const chosen = (recipe) => {
+    if (options.fixedSkillId) return options.fixedSkillId;
+    if (recipe.skillId && (!known || known.has(recipe.skillId))) return recipe.skillId;
+    return fallbackSkill;
+  };
+  const withSkill = parseClipRecipes(plan, durationSec).map((recipe) => {
+    const skillId = chosen(recipe);
+    return applySkillRange({ ...recipe, skillId }, ranges[skillId]?.[recipe.platform], durationSec);
+  });
+  return groundPlatformCopy(diversifyClipWindows(withSkill, durationSec), transcript).map((recipe) => ({
+    ...recipe,
+    titleCard: normalizeTitleCard(recipe.titleCard, recipe.hook),
+    skillReason: String(recipe.skillReason ?? "").replace(/\s+/g, " ").trim().slice(0, SKILL_REASON_MAX_CHARS),
+  }));
 }
 
 export function fallbackClipRecipes(transcript, durationSec, title = "") {
@@ -249,7 +305,7 @@ const STOP_WORDS = new Set(
     .split(" "),
 );
 
-// Mind copy carries the creator's learned voice, so it stays unless the transcript
+// Claude's copy carries the creator's learned voice, so it stays unless the transcript
 // shows it was not said in this clip (or not in this video at all).
 export function groundPlatformCopy(recipes, transcript) {
   const cues = parseTranscriptCues(transcript || "");

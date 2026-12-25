@@ -1,0 +1,23 @@
+[Parsed_volumedetect_5 @ 00000260b3f21440] n_samples: 0
+[Parsed_blackdetect_0 @ 00000260b6223fc0] black_start:3 black_end:4 black_duration:1
+[Parsed_silencedetect_4 @ 00000260b6224500] silence_start: 5.01325
+[Parsed_silencedetect_4 @ 00000260b6224500] silence_end: 7.018667 | silence_duration: 2.005417
+[Parsed_freezedetect_1 @ 00000260b62230c0] lavfi.freezedetect.freeze_start: 5.066667
+[Parsed_volumedetect_5 @ 00000260b6223200] n_samples: 384000
+[Parsed_volumedetect_5 @ 00000260b6223200] mean_volume: -32.8 dB
+[Parsed_volumedetect_5 @ 00000260b6223200] max_volume: -27.6 dB
+[Parsed_volumedetect_5 @ 00000260b6223200] histogram_27db: 36
+[Parsed_volumedetect_5 @ 00000260b6223200] histogram_28db: 61061
+[Parsed_ebur128_3 @ 00000260b6223400] Summary:
+  Integrated loudness:
+    I:         -32.5 LUFS
+    Threshold: -42.6 LUFS
+  Loudness range:
+    LRA:         4.8 LU
+    Threshold: -53.6 LUFS
+    LRA low:   -37.1 LUFS
+    LRA high:  -32.3 LUFS
+  True peak:
+    Peak:      -27.6 dBFS
+[out#0/null @ 00000260b3f21880] video:99KiB audio:2250KiB subtitle:0KiB other streams:0KiB global headers:0KiB muxing overhead: unknown
+frame=  240 fps=0.0 q=-0.0 Lsize=N/A time=00:00:08.00 bitrate=N/A speed=65.8x elapsed=0:00:00.12    

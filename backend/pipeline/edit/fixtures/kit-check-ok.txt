@@ -1,0 +1,3 @@
+[  0.9 s] check: 306 frames of v.mp4 analysed in 0.7 s (8x15 grid)
+OK: no issues
+  info: scene cuts (expected jumps) at 4.07, 6.97 s

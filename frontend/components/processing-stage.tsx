@@ -2,8 +2,16 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { JobDetail } from "@frontend/lib/api";
-import { formatDuration, formatElapsed, JOB_STAGES } from "@frontend/lib/format";
-import { CLIP_SPAN, snapshotFrom, stageIndex, stepHeadline, useSmoothProgress } from "@frontend/lib/progress";
+import { formatDuration, formatElapsed } from "@frontend/lib/format";
+import {
+  PROCESS_STAGES,
+  RENDER_SPAN,
+  snapshotFrom,
+  stageIndex,
+  stepDetail,
+  stepHeadline,
+  useSmoothProgress,
+} from "@frontend/lib/progress";
 import { extractYoutubeId, youtubeThumbnail } from "@frontend/lib/youtube";
 import { FootageArt, type FootageCrop } from "@frontend/components/footage";
 import { IconCheck } from "@frontend/components/icons";
@@ -63,7 +71,7 @@ export function ProcessingStage({ job, leaving = false }: { job: JobDetail; leav
 
   const percent = useSmoothProgress(snap, (value) => {
     if (fillRef.current) fillRef.current.style.transform = `scaleX(${value})`;
-    const [lo, hi] = CLIP_SPAN;
+    const [lo, hi] = RENDER_SPAN;
     const clipped = clamp01((value - lo) / (hi - lo)) * CUTS.length;
     const nextStates = CUTS.map((_, index) => {
       const fill = value >= 1 ? 1 : clamp01(clipped - index);
@@ -85,9 +93,12 @@ export function ProcessingStage({ job, leaving = false }: { job: JobDetail; leav
     return () => window.clearInterval(timer);
   }, []);
 
-  const current = done ? 3 : stageIndex(status);
+  const lastStage = PROCESS_STAGES.length - 1;
+  const current = done ? lastStage : stageIndex(status);
   const headline = stepHeadline(status, job.progress);
-  const stageLabel = done ? "Ready to review" : status === "queued" ? "Queued" : JOB_STAGES[current].label;
+  const detail = done ? null : stepDetail(status, job.progress);
+  const stageLabel = done ? "Ready to review" : status === "queued" ? "Queued" : PROCESS_STAGES[current].label;
+  const cutting = status === "rendering" || status === "checking" || status === "clipping";
   const stageElapsedSec =
     job.progress?.stageStartedAt && job.progress.serverNow
       ? Math.max(0, (job.progress.serverNow - job.progress.stageStartedAt) / 1000)
@@ -95,8 +106,8 @@ export function ProcessingStage({ job, leaving = false }: { job: JobDetail; leav
   const ytId = job.sourceUrl ? extractYoutubeId(job.sourceUrl) : null;
   const still = ytId ? youtubeThumbnail(ytId) : null;
   const activeCut = cutStates.findIndex((state) => state === "active");
-  const nextCut = status === "clipping" ? cutStates.findIndex((state) => state === "waiting") : -1;
-  const showWindows = status === "clipping" || status === "analyzing" || done;
+  const nextCut = cutting ? cutStates.findIndex((state) => state === "waiting") : -1;
+  const showWindows = cutting || status === "editing" || status === "analyzing" || done;
   const loading = status === "fetching_source" || status === "queued";
 
   return (
@@ -109,7 +120,7 @@ export function ProcessingStage({ job, leaving = false }: { job: JobDetail; leav
       <div className="flex items-end justify-between gap-6">
         <div className="min-w-0 flex-1 space-y-1.5">
           <p className="flex justify-between gap-3 text-[0.8125rem] font-semibold text-[var(--fg-subtle)]">
-            <span>{done ? "Done" : `Step ${current + 1} of 4`}</span>
+            <span>{done ? "Done" : `Step ${current + 1} of ${PROCESS_STAGES.length}`}</span>
             <span className="timecode text-[var(--fg-bright)] sm:hidden" aria-hidden="true">
               {percent}%
             </span>
@@ -119,6 +130,7 @@ export function ProcessingStage({ job, leaving = false }: { job: JobDetail; leav
               {headline}
             </h2>
           </div>
+          {detail ? <p className="text-sm sm:text-[0.9375rem] text-[var(--fg)]">{detail}</p> : null}
           <p className="text-sm sm:text-[0.9375rem] text-[var(--fg-muted)]">
             {done
               ? "Opening your clips…"
@@ -150,7 +162,7 @@ export function ProcessingStage({ job, leaving = false }: { job: JobDetail; leav
         </span>
       </div>
       <ol className="proc-steps mt-3.5">
-        {JOB_STAGES.map((stage, index) => {
+        {PROCESS_STAGES.map((stage, index) => {
           const state = done || index < current ? "done" : index === current ? "active" : "todo";
           return (
             <li key={stage.key} className="proc-step" data-state={state}>
@@ -174,7 +186,7 @@ export function ProcessingStage({ job, leaving = false }: { job: JobDetail; leav
               <FootageArt crop="wide" />
             )}
             {loading ? <span className="proc-loading" /> : null}
-            {status === "clipping" && activeCut >= 0 ? (
+            {cutting && activeCut >= 0 ? (
               <span className="proc-crop" style={{ left: WINDOWS[activeCut].crop }} />
             ) : null}
           </div>
@@ -188,7 +200,7 @@ export function ProcessingStage({ job, leaving = false }: { job: JobDetail; leav
                     key={win.left}
                     className="proc-win"
                     data-state={
-                      status === "analyzing"
+                      status === "analyzing" || status === "editing"
                         ? "pending"
                         : cutStates[index] === "done"
                           ? "done"
@@ -204,7 +216,13 @@ export function ProcessingStage({ job, leaving = false }: { job: JobDetail; leav
           </div>
           <p className="flex justify-between gap-3 text-xs text-[var(--fg-subtle)]">
             <span>
-              {loading ? "Loading the video" : status === "analyzing" ? "Reading the transcript" : "Transcript · 3 moments picked"}
+              {loading
+                ? "Loading the video"
+                : status === "analyzing"
+                  ? "Reading the transcript"
+                  : status === "editing"
+                    ? "3 moments picked · planning the edits"
+                    : "Transcript · 3 moments picked"}
             </span>
             {job.durationSec ? <span className="timecode">{formatDuration(job.durationSec)}</span> : null}
           </p>

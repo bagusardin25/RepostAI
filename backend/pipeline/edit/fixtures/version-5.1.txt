@@ -1,0 +1,2 @@
+ffmpeg version 5.1.6-0+deb12u1 Copyright (c) 2000-2024 the FFmpeg developers
+built with gcc 12 (Debian 12.2.0-14)

@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "repostai/claude/drafts.schema.json",
+  "title": "Drafts",
+  "description": "Claude task writeDrafts: the four text drafts of a content pack. Same shape as ContentArtifacts in frontend/lib/api.ts; artifacts.js normalizeArtifacts trims lengths afterwards (tweet 280, line 160, slide body 320, LinkedIn 3000).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["tiktokScript", "instagramCarousel", "xThread", "linkedinPost"],
+  "properties": {
+    "tiktokScript": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["lines", "onScreenText", "cta"],
+      "properties": {
+        "lines": { "type": "array", "items": { "type": "string" }, "description": "4-6 spoken lines, hook first." },
+        "onScreenText": { "type": "string", "description": "Short overlay, at most 48 characters." },
+        "cta": { "type": "string", "description": "Follow prompt, at most 80 characters." }
+      }
+    },
+    "instagramCarousel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["slides"],
+      "properties": {
+        "slides": {
+          "type": "array",
+          "description": "4-6 slides.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["title", "body"],
+            "properties": {
+              "title": { "type": "string" },
+              "body": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "xThread": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tweets"],
+      "properties": {
+        "tweets": { "type": "array", "items": { "type": "string" }, "description": "3-6 tweets, each at most 280 characters." }
+      }
+    },
+    "linkedinPost": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text"],
+      "properties": {
+        "text": { "type": "string", "description": "Professional post, at most 3000 characters." }
+      }
+    }
+  }
+}

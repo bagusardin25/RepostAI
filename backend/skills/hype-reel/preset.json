@@ -1,0 +1,155 @@
+{
+  "schemaVersion": 1,
+  "extends": null,
+  "pacing": {
+    "jumpCuts": true,
+    "silenceThresholdDb": -32,
+    "minSilenceSec": 0.22,
+    "keepPaddingSec": 0.05,
+    "minSegmentSec": 0.45,
+    "removeFillers": true,
+    "removeFalseStarts": true,
+    "removeRepetitions": true,
+    "targetDurationSec": {
+      "tiktok": [
+        10,
+        25
+      ],
+      "instagram": [
+        12,
+        30
+      ],
+      "x": [
+        8,
+        20
+      ]
+    }
+  },
+  "reframe": {
+    "mode": "subject",
+    "defaultFocus": {
+      "cx": 0.5,
+      "cy": 0.4
+    },
+    "allowPan": false,
+    "maxPanPerSec": 0.05,
+    "blurSigma": 40
+  },
+  "zoom": {
+    "enabled": true,
+    "style": "mixed",
+    "scale": 1.2,
+    "maxScale": 1.35,
+    "minGapSec": 1.5,
+    "autoEverySec": 3,
+    "punchEaseSec": 0.04
+  },
+  "transitions": {
+    "default": "cut",
+    "allowed": [
+      "cut",
+      "flash",
+      "zoom",
+      "whip"
+    ],
+    "durationSec": 0.1,
+    "intro": "none",
+    "outro": "none",
+    "fadeSec": 0.25
+  },
+  "subtitles": {
+    "enabled": true,
+    "effect": "pop",
+    "font": "Arial",
+    "bold": true,
+    "fontSize": 96,
+    "uppercase": true,
+    "primaryColour": "#FFFFFF",
+    "highlightColour": "#FF3D6E",
+    "outlineColour": "#000000",
+    "outlineWidth": 8,
+    "shadowDepth": 3,
+    "backColour": "#000000CC",
+    "box": false,
+    "position": "center",
+    "maxWordsPerCue": 2,
+    "maxCharsPerLine": 12,
+    "maxLines": 2,
+    "popInMs": 100,
+    "popInFromScale": 60,
+    "activeScale": 120,
+    "emphasis": {
+      "enabled": true,
+      "colours": [
+        "#FF3D6E",
+        "#3DF2FF",
+        "#FFE600"
+      ],
+      "scale": 125,
+      "maxPerCue": 1,
+      "autoKeywords": true
+    }
+  },
+  "hook": {
+    "enabled": true,
+    "durationSec": 1.8,
+    "style": "box",
+    "font": "Arial",
+    "fontSize": 104,
+    "uppercase": true,
+    "textColour": "#FFFFFF",
+    "boxColour": "#FF3D6E",
+    "maxChars": 32,
+    "animation": "bounce"
+  },
+  "grade": {
+    "preset": "vivid",
+    "allowedPresets": [
+      "vivid",
+      "punchy",
+      "cool"
+    ],
+    "lut": null,
+    "lutStrength": 1,
+    "vignette": 0.2,
+    "grain": 3,
+    "sharpen": 0.7
+  },
+  "audio": {
+    "loudnessLufs": -13,
+    "truePeakDb": -1,
+    "lra": 7,
+    "highpassHz": 100,
+    "compressor": true,
+    "denoise": false,
+    "sfx": {
+      "enabled": true,
+      "allowed": [
+        "sfx:whoosh",
+        "sfx:pop",
+        "sfx:hit",
+        "sfx:riser",
+        "sfx:tick"
+      ],
+      "onHook": "sfx:hit",
+      "onTransition": "sfx:whoosh",
+      "onZoom": "sfx:pop",
+      "gainDb": -12,
+      "maxPerClip": 10
+    },
+    "music": {
+      "enabled": true,
+      "sound": "bed:pulse",
+      "gainDb": -24,
+      "duckDb": 8,
+      "fadeInSec": 0.2,
+      "fadeOutSec": 0.8
+    }
+  },
+  "output": {
+    "fps": 30,
+    "crf": 20,
+    "x264Preset": "veryfast",
+    "audioBitrateK": 160
+  }
+}

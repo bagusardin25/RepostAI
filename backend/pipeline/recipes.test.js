@@ -7,7 +7,7 @@ import {
   fallbackClipRecipes,
   groundPlatformCopy,
   parseClipRecipes,
-  parseMindClipRecipes,
+  parsePlanClips,
   parseTranscriptCues,
 } from "./recipes.js";
 
@@ -20,7 +20,7 @@ describe("transcript cues", () => {
 });
 
 describe("clip recipes", () => {
-  it("extracts JSON from a fenced Mind reply", () => {
+  it("extracts JSON from a fenced reply", () => {
     const payload = extractJsonObject(`
 Sure — here are the packages:
 \`\`\`json
@@ -33,9 +33,9 @@ Sure — here are the packages:
     assert.equal(recipes[0].endSec > recipes[0].startSec, true);
   });
 
-  it("parses a messy Mind reply", () => {
-    const recipes = parseMindClipRecipes(
-      'Here you go\n{"clips":[{"platform":"x","startSec":70,"endSec":88,"hook":"Skip the intro","caption":"Learn this.","reason":"CTA"}]}',
+  it("parses a plan object", () => {
+    const recipes = parsePlanClips(
+      { clips: [{ platform: "x", startSec: 70, endSec: 88, hook: "Skip the intro", caption: "Learn this.", reason: "CTA" }] },
       96,
     );
     assert.equal(recipes[0]?.platform, "x");

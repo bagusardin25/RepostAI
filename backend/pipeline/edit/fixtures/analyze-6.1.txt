@@ -1,0 +1,10 @@
+size=       0kB time=00:00:00.00 bitrate=N/A speed=N/A    [silencedetect @ 00000240899add40] silence_start: 4.01067
+[silencedetect @ 0000024089957080] silence_start: 4.01067
+[silencedetect @ 0000024089957080] silence_end: 5.20533 | silence_duration: 1.19467
+[silencedetect @ 00000240899add40] silence_end: 5.20533 | silence_duration: 1.19467
+[silencedetect @ 00000240899add40] silence_start: 7.99956
+[silencedetect @ 0000024089957080] silence_start: 7.99981
+[silencedetect @ 0000024089957080] silence_end: 8.91733 | silence_duration: 0.917521
+[silencedetect @ 00000240899add40] silence_end: 8.91733 | silence_duration: 0.917771
+[Parsed_volumedetect_4 @ 00000240899ad780] mean_volume: -27.9 dB
+[Parsed_volumedetect_4 @ 00000240899ad780] max_volume: -19.5 dB

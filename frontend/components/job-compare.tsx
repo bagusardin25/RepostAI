@@ -100,7 +100,7 @@ export function JobCompare() {
 
       <PageHeader
         kicker="Persistence"
-        title="What changed after you taught the Mind"
+        title="What changed after you taught the Director"
         lede="Earlier job on the left, later job on the right. Reviews on the left are what steered the packages on the right."
       />
 
@@ -280,7 +280,7 @@ function Side({
       <p className="text-xs text-[var(--fg-muted)] leading-relaxed line-clamp-5">{clip.caption || "—"}</p>
       {clip.reason ? (
         <p className="text-[11px] text-[var(--fg-muted)] leading-relaxed">
-          Mind: {clip.reason}
+          Director: {clip.reason}
         </p>
       ) : null}
       {clip.reviewNote ? (

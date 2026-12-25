@@ -1,0 +1,29 @@
+ .. acompressor       A->A       Audio compressor.
+ TS afftdn            A->A       Denoise audio samples using FFT.
+ .. ebur128           A->N       EBU R128 scanner.
+ TS highpass          A->A       Apply a high-pass filter with 3dB point frequency.
+ .. loudnorm          A->A       EBU R128 loudness normalization
+ .. sidechaincompress AA->A      Sidechain compressor.
+ .. silencedetect     A->A       Detect silence.
+ .. volumedetect      A->A       Detect audio volume.
+ .. ass               V->V       Render ASS subtitles onto input video using the libass library.
+ .S blackdetect       V->V       Detect video intervals that are (almost) black.
+ TS blend             VV->V      Blend two video frames into each other.
+ TS colorbalance      V->V       Adjust the color balance.
+ TS colortemperature  V->V       Adjust color temperature of video.
+ .. crop              V->V       Crop the input video.
+ TS curves            V->V       Adjust components curves.
+ T. eq                V->V       Adjust brightness, contrast, gamma, and saturation.
+ .. freezedetect      V->V       Detects frozen video input.
+ TS gblur             V->V       Apply Gaussian Blur filter.
+ T. hue               V->V       Adjust the hue and saturation of the input video.
+ TS lut3d             V->V       Adjust colors using a 3D LUT.
+ TS noise             V->V       Add noise.
+ TS perspective       V->V       Correct the perspective of video.
+ .. subtitles         V->V       Render text subtitles onto input video using the libass library.
+ .. tile              V->V       Tile several successive frames together.
+ .. trim              V->V       Pick one continuous section from the input, drop the rest.
+ TS unsharp           V->V       Sharpen or blur the input video.
+ T. vignette          V->V       Make or reverse a vignette effect.
+ .. zoompan           V->V       Apply Zoom & Pan effect.
+ .. concat            N->N       Concatenate audio and video streams.

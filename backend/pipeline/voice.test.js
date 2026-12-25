@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { buildReviewMemoryMessage } from "./minds.js";
+import { buildReviewMemoryMessage } from "./claude/prompts.js";
 import { buildVoiceMemory, voiceMemoryPrompt, voiceSourceKey } from "./voice.js";
 
 const PSYCH_URL = "https://youtu.be/j9vqa4K4h90?si=JRUleWP8LR1Iciyr";

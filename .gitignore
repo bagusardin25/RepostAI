@@ -60,3 +60,4 @@ desktop.ini
 **/*.md
 !README.md
 !**/README.md
+!backend/skills/*/SKILL.md

@@ -1,12 +1,15 @@
 "use client";
 
 import { useEffect, useId, useImperativeHandle, useMemo, useState, type Ref } from "react";
-import { formatTimecode, reviewClip, type ClipPackage } from "@frontend/lib/api";
+import { formatTimecode, reEditClip, reviewClip, type ClipPackage } from "@frontend/lib/api";
 import { captionLimit, reviewBlockedBy } from "@frontend/lib/caption-limit";
 import { clipDownloadUrl, clipFileName, formatHashtags, isClipReady } from "@frontend/lib/content-pack";
 import { isPlatform, platformLabel } from "@frontend/lib/format";
 import { COVERED_AREAS, hookTop } from "@frontend/lib/safe-zones";
-import { clipTranscript, formatSrt, transcriptText } from "@frontend/lib/transcript";
+import { clipLines, formatSrt, transcriptText } from "@frontend/lib/transcript";
+import { clipEditSignature, isEditedClip, shortHash } from "@frontend/lib/edit-summary";
+import { ClipEditDetails, StoryboardThumb } from "@frontend/components/clip-edit-details";
+import { ReEditPanel } from "@frontend/components/re-edit-panel";
 import { PlatformMark } from "@frontend/components/platform-mark";
 import { StatusPill } from "@frontend/components/status-pill";
 import { useToast } from "@frontend/components/toast";
@@ -15,6 +18,8 @@ import {
   IconCheck,
   IconDownload,
   IconClock,
+  IconChevronRight,
+  IconRefresh,
 } from "@frontend/components/icons";
 
 // How long the hook stays on the preview once the clip plays, like on-screen text in the first seconds.
@@ -33,6 +38,10 @@ export function ClipCard({
   onChange,
   previousHook,
   previousNote,
+  claudeConfigured = false,
+  approvalMode = false,
+  reEditPending = false,
+  onReEditStarted,
   ref,
 }: {
   clip: ClipPackage;
@@ -41,6 +50,13 @@ export function ClipCard({
   onChange: (clip: ClipPackage) => void;
   previousHook?: string | null;
   previousNote?: string | null;
+  /** Claude is configured on the server: the re-edit form offers free-text instructions. */
+  claudeConfigured?: boolean;
+  /** The pack waits for storyboard approval: the card shows the storyboard instead of a video. */
+  approvalMode?: boolean;
+  /** A re-edit of this clip is still running (in approval mode the render status does not show it). */
+  reEditPending?: boolean;
+  onReEditStarted?: (clip: ClipPackage) => void;
   ref?: Ref<ClipCardHandle>;
 }) {
   const toast = useToast();
@@ -62,17 +78,35 @@ export function ClipCard({
   const [transcriptOpen, setTranscriptOpen] = useState(false);
   const [transcriptCopied, setTranscriptCopied] = useState(false);
   const [showCovered, setShowCovered] = useState(false);
+  const [reEditOpen, setReEditOpen] = useState(false);
   const covered = isPlatform(clip.platform) ? COVERED_AREAS[clip.platform] : [];
   const hookTopShare = isPlatform(clip.platform) ? hookTop(clip.platform) : 0.12;
 
   const spoken = useMemo(
-    () => clipTranscript(transcript, clip.startSec, clip.endSec),
-    [transcript, clip.startSec, clip.endSec],
+    () => clipLines(clip, transcript),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [transcript, clip.startSec, clip.endSec, clip.transcriptCues],
   );
+  const edited = isEditedClip(clip);
+  // An edited clip has its own .srt: jump cuts move every timestamp, so a frontend-built file would drift.
+  // Only clips cut by the old pipeline fall back to one built from the pack transcript.
   const srtHref = useMemo(
-    () => `data:text/plain;charset=utf-8,${encodeURIComponent(formatSrt(spoken))}`,
-    [spoken],
+    () =>
+      clip.assets?.srtUrl ??
+      (!edited && spoken.length > 0 ? `data:text/plain;charset=utf-8,${encodeURIComponent(formatSrt(spoken))}` : null),
+    [clip.assets?.srtUrl, edited, spoken],
   );
+  const rendering = clip.renderStatus === "rendering" || reEditPending;
+  // A storyboard redrawn in approval mode keeps its file name, so its URL carries the edit's fingerprint.
+  const storyboardSrc = clip.assets?.storyboardUrl
+    ? `${clip.assets.storyboardUrl}?v=${shortHash(clipEditSignature(clip))}`
+    : null;
+  const showStoryboardOnly = clip.renderStatus === "storyboard" || (approvalMode && !clip.videoUrl);
+  const [titleBusy, setTitleBusy] = useState(false);
+  const titleOutdated =
+    clip.hookBurned &&
+    Boolean(clip.editedHook?.trim()) &&
+    clip.editedHook!.trim() !== (clip.titleCard ?? "").trim();
 
   useEffect(() => {
     setCaption(clip.displayCaption);
@@ -93,7 +127,24 @@ export function ClipCard({
 
   const postText = `${hook}\n\n${captionWithHashtags()}`.trim();
   const postCopied = copiedPost === postText;
-  const hookOnScreen = hook.trim() && (!playing || !pastHook) ? hook.trim() : null;
+  // A burned title is already in the picture: drawing it again would double it.
+  const hookOnScreen = !clip.hookBurned && hook.trim() && (!playing || !pastHook) ? hook.trim() : null;
+
+  async function reEditTitle() {
+    const text = clip.editedHook?.trim();
+    if (!text) return;
+    setTitleBusy(true);
+    try {
+      const { clip: next } = await reEditClip(clip.id, { hook: text.slice(0, 120) });
+      onChange(next);
+      onReEditStarted?.(next);
+      toast.info(approvalMode ? "Making a new storyboard with this title…" : "Rendering the clip with the new title…");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "The re-edit could not start");
+    } finally {
+      setTitleBusy(false);
+    }
+  }
 
   async function copyPost() {
     try {
@@ -192,14 +243,21 @@ export function ClipCard({
       </header>
 
       <div className="bg-black p-3 flex flex-col items-center">
-        {clip.videoUrl ? (
+        {showStoryboardOnly && storyboardSrc ? (
+          <div className="relative w-full">
+            <StoryboardThumb src={storyboardSrc} tiles={clip.storyboardTiles} large />
+            {rendering ? <RenderingBadge label="Drawing a new storyboard…" /> : null}
+          </div>
+        ) : clip.videoUrl ? (
           // A phone-shaped 9:16 frame, so the shaded UI areas line up with the picture.
           <div className="relative h-[min(48vh,380px)] aspect-[9/16] max-w-full overflow-hidden rounded-[1.4rem] border-[5px] border-zinc-800 bg-black shadow-[0_0_0_1px_rgba(255,255,255,0.08)] flex items-center justify-center">
             <span
               aria-hidden="true"
               className="pointer-events-none absolute left-1/2 top-1 z-20 h-1 w-10 -translate-x-1/2 rounded-full bg-zinc-800"
             />
+            {rendering ? <RenderingBadge label={`Rendering version ${clip.renderRev + 1}…`} /> : null}
             <video
+              key={clip.videoUrl}
               aria-label={`${platformLabel(clip.platform)} clip, ${formatTimecode(clip.startSec)} to ${formatTimecode(clip.endSec)}`}
               className="h-full w-full object-contain"
               src={clip.videoUrl}
@@ -253,10 +311,28 @@ export function ClipCard({
           </div>
         ) : (
           <div className="w-full max-w-[260px] aspect-[9/16] max-h-[min(48vh,380px)] rounded-lg flex flex-col items-center justify-center p-4 text-center text-xs text-zinc-400 space-y-2 bg-zinc-900 border border-white/10">
-            <p className="font-medium text-white">No MP4 for this clip</p>
-            <p className="text-[11px] text-zinc-400 leading-relaxed">
-              The window is ready, but the source file was not downloaded so the clip could not be cut. Copy the caption, or retry.
-            </p>
+            {rendering ? (
+              <>
+                <IconRefresh className="h-4 w-4 animate-spin text-white" aria-hidden="true" />
+                <p className="font-medium text-white" role="status">
+                  {clip.renderStatus === "storyboard" || approvalMode ? "Drawing the storyboard…" : "Rendering this clip…"}
+                </p>
+              </>
+            ) : clip.renderStatus === "failed" ? (
+              <>
+                <p className="font-medium text-white">This clip could not be rendered</p>
+                <p className="text-[11px] text-zinc-300 leading-relaxed break-words">
+                  {clip.renderError ?? "The edit failed."} Try a re-edit, for example with another skill.
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="font-medium text-white">No MP4 for this clip</p>
+                <p className="text-[11px] text-zinc-400 leading-relaxed">
+                  The window is ready, but the source file was not downloaded so the clip could not be edited. Copy the caption, or retry.
+                </p>
+              </>
+            )}
           </div>
         )}
 
@@ -264,7 +340,8 @@ export function ClipCard({
           <div className="flex items-center gap-1 timecode text-[11px]">
             <IconClock className="h-3 w-3" />
             <span>
-              {formatTimecode(clip.startSec)}–{formatTimecode(clip.endSec)} ({clip.durationSec}s)
+              {formatTimecode(clip.startSec)}–{formatTimecode(clip.endSec)}
+              {clip.edit ? ` · ${clip.edit.durationSec.toFixed(1)}s edited` : ` (${clip.durationSec}s)`}
             </span>
           </div>
 
@@ -284,15 +361,6 @@ export function ClipCard({
                   <span>Safe zones</span>
                 </button>
               )}
-              <a
-                href={clipDownloadUrl(clip) ?? clip.videoUrl}
-                download={clipFileName(clip)}
-                aria-label={`Download ${platformLabel(clip.platform)} MP4`}
-                className="inline-flex min-h-6 items-center gap-1 px-1 -mr-1 text-[11px] text-zinc-300 hover:text-white transition-colors"
-              >
-                <IconDownload className="h-3 w-3" />
-                <span>MP4</span>
-              </a>
             </div>
           )}
         </div>
@@ -306,6 +374,45 @@ export function ClipCard({
       </div>
 
       <div className="flex flex-1 flex-col gap-3.5 p-4">
+        {edited && (clip.skillName || clip.edit || clip.checks || storyboardSrc) ? (
+          <ClipEditDetails clip={clip} storyboardSrc={showStoryboardOnly ? null : storyboardSrc} />
+        ) : null}
+
+        <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px]" aria-label={`${platformLabel(clip.platform)} downloads`}>
+          {clip.videoUrl ? (
+            <DownloadLink
+              href={clipDownloadUrl(clip) ?? clip.videoUrl}
+              download={clipFileName(clip)}
+              label="MP4"
+              description={`Download ${platformLabel(clip.platform)} MP4`}
+            />
+          ) : null}
+          {srtHref ? (
+            <DownloadLink
+              href={srtHref}
+              download={clipFileName(clip).replace(/\.mp4$/, ".srt")}
+              label=".srt"
+              description={`Download ${platformLabel(clip.platform)} subtitles (.srt)`}
+            />
+          ) : null}
+          {clip.assets?.assUrl ? (
+            <DownloadLink
+              href={clip.assets.assUrl}
+              download={clipFileName(clip).replace(/\.mp4$/, ".ass")}
+              label=".ass"
+              description={`Download ${platformLabel(clip.platform)} styled subtitles (.ass)`}
+            />
+          ) : null}
+          {clip.assets?.creditsUrl ? (
+            <DownloadLink
+              href={clip.assets.creditsUrl}
+              download={clipFileName(clip).replace(/\.mp4$/, "-credits.md")}
+              label="Credits"
+              description={`Download ${platformLabel(clip.platform)} sound credits`}
+            />
+          ) : null}
+        </ul>
+
         {clip.reason && (
           <div className="text-xs cell p-2.5 space-y-1">
             <button
@@ -358,15 +465,6 @@ export function ClipCard({
                 {transcriptCopied ? <IconCheck className="h-3 w-3" /> : <IconCopy className="h-3 w-3" />}
                 <span>{transcriptCopied ? "Copied" : "Copy transcript"}</span>
               </button>
-              <a
-                href={srtHref}
-                download={clipFileName(clip).replace(/\.mp4$/, ".srt")}
-                aria-label={`Download ${platformLabel(clip.platform)} subtitles (.srt)`}
-                className="inline-flex min-h-6 items-center gap-1 text-[11px] text-[var(--fg-muted)] hover:text-[var(--fg)]"
-              >
-                <IconDownload className="h-3 w-3" />
-                <span>Download .srt</span>
-              </a>
             </div>
           </div>
         )}
@@ -391,8 +489,23 @@ export function ClipCard({
             placeholder="Opening line on screen..."
           />
           <p className="text-[11px] text-[var(--fg-subtle)] leading-relaxed">
-            On screen for the first {HOOK_SECONDS} seconds, as previewed on the video. Not the post.
+            {clip.hookBurned
+              ? "The opening line of the post. The title burned into the video is changed with Re-edit."
+              : `On screen for the first ${HOOK_SECONDS} seconds, as previewed on the video. Not the post.`}
           </p>
+          {titleOutdated ? (
+            <div className="alert py-2 px-2.5 bg-[var(--warn-bg)] flex-wrap items-center justify-between gap-2 text-[11px]" role="note">
+              <span className="text-[var(--fg)]">The video still shows the old title.</span>
+              <button
+                type="button"
+                className="btn btn-ghost btn-xs"
+                disabled={titleBusy || rendering}
+                onClick={() => void reEditTitle()}
+              >
+                {titleBusy ? "Starting…" : rendering ? "Re-editing…" : "Put this title in the video"}
+              </button>
+            </div>
+          ) : null}
         </div>
 
         <div className="space-y-1">
@@ -431,6 +544,30 @@ export function ClipCard({
             ))}
           </ul>
         )}
+
+        {edited ? (
+          <details className="disclosure text-xs cell" open={reEditOpen} onToggle={(event) => setReEditOpen(event.currentTarget.open)}>
+            <summary className="min-h-9 px-2.5 py-1.5 !justify-start !gap-2">
+              <IconChevronRight className="disclosure-chevron h-3 w-3 shrink-0 text-[var(--fg-muted)]" aria-hidden="true" />
+              <span className="font-medium text-[var(--fg)]">Re-edit</span>
+              <span className="ml-auto text-[11px] text-[var(--fg-muted)]">skill, look, zooms, title</span>
+            </summary>
+            <div className="px-2.5 pb-2.5">
+              {reEditOpen ? (
+                <ReEditPanel
+                  clip={clip}
+                  claudeConfigured={claudeConfigured}
+                  approvalMode={approvalMode}
+                  busy={rendering}
+                  onStarted={(next) => {
+                    onChange(next);
+                    onReEditStarted?.(next);
+                  }}
+                />
+              ) : null}
+            </div>
+          </details>
+        ) : null}
 
         <div className="space-y-1 pt-1 border-t border-[var(--border)]">
           <label className="text-[11px] text-[var(--fg-muted)]" htmlFor={noteId}>
@@ -480,5 +617,44 @@ export function ClipCard({
         </div>
       </div>
     </article>
+  );
+}
+
+function DownloadLink({
+  href,
+  download,
+  label,
+  description,
+}: {
+  href: string;
+  download: string;
+  label: string;
+  description: string;
+}) {
+  return (
+    <li>
+      <a
+        href={href}
+        download={download}
+        aria-label={description}
+        className="inline-flex min-h-6 items-center gap-1 text-[var(--fg-muted)] hover:text-[var(--fg)] underline-offset-4 hover:underline"
+      >
+        <IconDownload className="h-3 w-3" aria-hidden="true" />
+        <span>{label}</span>
+      </a>
+    </li>
+  );
+}
+
+/** A small label over the player while a new version renders; the current version stays playable. */
+function RenderingBadge({ label }: { label: string }) {
+  return (
+    <span
+      role="status"
+      className="pointer-events-none absolute left-2 right-2 top-3 z-30 inline-flex items-center justify-center gap-1.5 rounded-md bg-black/75 px-2 py-1 text-[11px] font-medium text-white"
+    >
+      <IconRefresh className="h-3 w-3 animate-spin" aria-hidden="true" />
+      {label}
+    </span>
   );
 }

@@ -42,7 +42,6 @@ const nextConfig: NextConfig = {
     return config;
   },
   serverExternalPackages: [
-    "@animocabrands/minds-client-lib",
     "@libsql/client",
     "ffmpeg-static",
     "youtubei.js",

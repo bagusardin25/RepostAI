@@ -1,0 +1,135 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "repostai/claude/edit-plan.schema.json",
+  "title": "EditPlan",
+  "description": "Claude task planEdits: edit decisions for each clip, expressed in clip-local word indices (w0, w1, ...) and candidate segment ids (s1, s2, ...) that the prompt lists. Claude never writes times; buildEdl converts indices to times and the skill preset clamps every value.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["clips"],
+  "properties": {
+    "clips": {
+      "type": "array",
+      "description": "One entry per clip in the request, same platforms.",
+      "items": { "$ref": "#/$defs/clipEdit" },
+      "minItems": 1
+    }
+  },
+  "$defs": {
+    "clipEdit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["platform", "removeWords", "reframe", "zooms", "emphasis", "transitions", "sfx", "titleCard", "gradePreset", "notes"],
+      "properties": {
+        "platform": { "enum": ["tiktok", "instagram", "x"] },
+        "removeWords": {
+          "type": "array",
+          "description": "Word ranges to cut out (inclusive). Only fillers, false starts, repetitions and tangents; never a word that carries the claim.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["fromWord", "toWord", "reason"],
+            "properties": {
+              "fromWord": { "type": "integer", "minimum": 0 },
+              "toWord": { "type": "integer", "minimum": 0 },
+              "reason": { "enum": ["filler", "false_start", "repetition", "tangent"] }
+            }
+          }
+        },
+        "reframe": {
+          "type": "array",
+          "description": "One entry per candidate segment: where the 9:16 crop is centred, from the frame of that segment (the grid lines are at 0.25, 0.5, 0.75).",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["segment", "cx", "cy", "zoom", "panTo", "subject"],
+            "properties": {
+              "segment": { "type": "string", "description": "Candidate segment id, e.g. s3." },
+              "cx": { "type": "number", "minimum": 0, "maximum": 1, "description": "Horizontal centre of the subject as a share of frame width." },
+              "cy": { "type": "number", "minimum": 0, "maximum": 1, "description": "Vertical centre to keep in frame (eyes about one third from the top of the crop)." },
+              "zoom": { "type": "number", "minimum": 1, "maximum": 1.5, "description": "1 = widest 9:16 crop; larger = tighter." },
+              "panTo": {
+                "description": "Where the crop should drift to by the end of the segment, or null for a static crop.",
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["cx", "cy"],
+                    "properties": {
+                      "cx": { "type": "number", "minimum": 0, "maximum": 1 },
+                      "cy": { "type": "number", "minimum": 0, "maximum": 1 }
+                    }
+                  },
+                  { "type": "null" }
+                ]
+              },
+              "subject": { "type": "string", "description": "Who or what the crop follows, in a few words." }
+            }
+          }
+        },
+        "zooms": {
+          "type": "array",
+          "description": "Zooms that underline a line: from the first to the last word it covers.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["fromWord", "toWord", "scale", "style"],
+            "properties": {
+              "fromWord": { "type": "integer", "minimum": 0 },
+              "toWord": { "type": "integer", "minimum": 0 },
+              "scale": { "type": "number", "minimum": 1, "maximum": 1.5 },
+              "style": { "enum": ["punch", "push"] }
+            }
+          }
+        },
+        "emphasis": {
+          "type": "array",
+          "description": "Words to colour in the subtitles: keyword for the idea words, strong for the one word that lands the line.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["word", "level"],
+            "properties": {
+              "word": { "type": "integer", "minimum": 0 },
+              "level": { "enum": ["keyword", "strong"] }
+            }
+          }
+        },
+        "transitions": {
+          "type": "array",
+          "description": "Transition after a candidate segment, only where the skill allows it; every other boundary is a cut.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["afterSegment", "type"],
+            "properties": {
+              "afterSegment": { "type": "string" },
+              "type": { "enum": ["cut", "fade", "flash", "zoom", "whip"] }
+            }
+          }
+        },
+        "sfx": {
+          "type": "array",
+          "description": "Sound effects placed at the start of a word, chosen from the skill's allowed sounds.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["atWord", "sound"],
+            "properties": {
+              "atWord": { "type": "integer", "minimum": 0 },
+              "sound": { "type": "string", "description": "Sound id such as sfx:whoosh." }
+            }
+          }
+        },
+        "titleCard": { "type": "string", "description": "Final on-screen title, at most 7 words, same claim as the hook." },
+        "gradePreset": {
+          "description": "A grade preset from the skill's allowed list when the frames call for it (for example warm for cold mixed light), or null to keep the skill's own.",
+          "anyOf": [
+            { "enum": ["neutral", "clean", "punchy", "warm", "cool", "cinematic", "vivid", "mono", "vintage"] },
+            { "type": "null" }
+          ]
+        },
+        "notes": { "type": "string", "description": "One or two sentences on the edit, for the creator." }
+      }
+    }
+  }
+}

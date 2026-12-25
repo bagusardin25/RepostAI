@@ -7,9 +7,11 @@ import path from "node:path";
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "repostai-sandbox-"));
 process.env.DATA_DIR = dataDir;
 delete process.env.DATABASE_URL;
-delete process.env.MINDS_BUILDER_API_KEY;
+delete process.env.ANTHROPIC_API_KEY;
 
-const { createJob, getDb, insertClips, insertVoiceEdit, listJobs, listVoiceEdits } = await import("./client.js");
+const { createJob, getDb, insertClipEdit, insertClips, insertVoiceEdit, listClipEdits, listJobs, listVoiceEdits } = await import("./client.js");
+const { insertDirectorMessage } = await import("./director.js");
+const { GET: directorRoute } = await import("../http/director.js");
 const { enqueueJob } = await import("../pipeline/process.js");
 const { loadVoiceMemory } = await import("../pipeline/voice.js");
 const { GET: listJobsRoute } = await import("../http/jobs.js");
@@ -62,8 +64,24 @@ function request(origin) {
 
 await seed("real", false);
 await seed("test", true);
+await insertClipEdit({ id: "real-reedit", clipId: "real-clip", jobId: "real", rev: 2, request: { skillId: "hype-reel" } });
+await insertClipEdit({ id: "test-reedit", clipId: "test-clip", jobId: "test", rev: 2, request: { skillId: "hype-reel" } });
+await insertDirectorMessage({ role: "director", kind: "follow_up", text: "real follow-up", jobId: "real", sandbox: false });
+await insertDirectorMessage({ role: "director", kind: "follow_up", text: "test follow-up", jobId: "test", sandbox: true });
 
 describe("sandbox packs", () => {
+  it("keep their re-edits out of what the Director learns from unless asked", async () => {
+    assert.deepEqual((await listClipEdits({ limit: 10 })).map((edit) => edit.id), ["real-reedit"]);
+    assert.deepEqual((await listClipEdits({ limit: 10, includeSandbox: true })).map((edit) => edit.id).sort(), ["real-reedit", "test-reedit"]);
+  });
+
+  it("keep their Director conversation rows out of the production page", async () => {
+    const texts = async (origin) =>
+      (await (await directorRoute(new Request("http://localhost/api/director/history", { headers: { origin } }))).json()).messages.map((message) => message.text);
+    assert.deepEqual(await texts(PRODUCTION), ["real follow-up"]);
+    assert.deepEqual((await texts(PREVIEW)).sort(), ["real follow-up", "test follow-up"]);
+  });
+
   it("stay out of the job list unless asked for", async () => {
     assert.deepEqual((await listJobs()).map((job) => job.id), ["real"]);
     assert.deepEqual((await listJobs({ includeSandbox: true })).map((job) => job.id).sort(), ["real", "test"]);
